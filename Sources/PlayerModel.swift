@@ -119,7 +119,7 @@ final class DirectView: UIView {
             "scale": "spline36", "cscale": "spline36", "dscale": "mitchell", "correct-downscaling": "yes",
             "deband": "yes", "dither-depth": "8", "tone-mapping": "bt.2390",
             // Subtitles
-            "sub-auto": "no", "sub-font": "Helvetica Neue", "sub-scale": "\(subScale)", "sub-pos": "\(Int(subPos))",
+            "sub-auto": "no", "demuxer-mkv-subtitle-preroll": "yes", "sub-font": "Helvetica Neue", "sub-scale": "\(subScale)", "sub-pos": "\(Int(subPos))",
             "sub-delay": "\(subDelay)", "subs-with-matching-audio": "forced", "speed": "\(speed)", "volume": "\(volume)", "volume-max": "150",
             "panscan": fill ? "1" : "0"
         ]

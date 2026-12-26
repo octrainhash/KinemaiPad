@@ -48,6 +48,12 @@ import SwiftUI
         let torrent = documents.appendingPathComponent("test.torrent")
         d.set(true, forKey: "smooth"); d.set(true, forKey: "showStats"); d.removeObject(forKey: "pcAddress"); d.set(false, forKey: "autoNext")
 
+        await engine.ensureRunning(); check("engine starts", engine.status == .ready, "\(engine.status)")
+        if ProcessInfo.processInfo.environment["KINEMA_TEST"] == "engine" {
+            for i in 1...3 { say("sleep \(i)"); await engine.simulateSleep(); say("stopped \(i)"); await engine.ensureRunning(); check("engine restarts after sleep \(i)", engine.status == .ready, "\(engine.status)") }
+            say("DONE"); return
+        }
+
         // Names
         for (n, t, y, s, e) in [("Big.Buck.Bunny.2008.1080p.mkv", "Big Buck Bunny", 2008, nil, nil), ("1917 (2019).mkv", "1917", 2019, nil, nil),
                                 ("My Show S02E05 720p.mkv", "My Show", nil, 2, 5), ("2012.mkv", "2012", nil, nil, nil)] as [(String, String, Int?, Int?, Int?)] {
