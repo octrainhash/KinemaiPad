@@ -1,0 +1,30 @@
+2026/12/26 06:54:25 XPathDBRouter: Registered new DB "JsonDB", total 1 DBs registered
+2026/12/26 06:54:25 XPathDBRouter: Registered new route "default" for DB "JsonDB", total 1 routes
+2026/12/26 06:54:25 XPathDBRouter: Registered new route "settings" for DB "JsonDB", total 2 routes
+2026/12/26 06:54:25 XPathDBRouter: Registered new DB "TDB", total 2 DBs registered
+2026/12/26 06:54:25 XPathDBRouter: Registered new route "viewed" for DB "TDB", total 3 routes
+2026/12/26 06:54:25 XPathDBRouter: Registered new route "torrents" for DB "TDB", total 4 routes
+2026/12/26 06:54:25 Storage: Settings->JSON, Viewed->BBolt, Torrents->BBolt
+2026/12/26 06:54:25 Check web port 8095 on [127.0.0.1]
+2026/12/26 06:54:25 Start TorrServer MatriX.153 torrent v1.2.35
+2026/12/26 06:54:25 Local IPs: [192.168.64.7]
+2026/12/26 06:54:25 Set listen port to random autoselect (0)
+2026/12/26 06:54:25 Client config: {"CacheSize":67108864,"ReaderReadAHead":95,"PreloadCache":50,"UseDisk":false,"TorrentsSavePath":"","RemoveCacheOnDrop":false,"ForceEncrypt":false,"RetrackersMode":1,"TrackersListURL":"","DefaultTrackers":"http://retracker.local/announce\nhttp://bt4.t-ru.org/ann?magnet\nhttp://retracker.mgts.by:80/announce\nhttp://tracker.city9x.com:2710/announce\nhttp://tracker.electro-torrent.pl:80/announce\nhttp://tracker.internetwarriors.net:1337/announce\nhttp://tracker2.itzmx.com:6961/announce\nudp://opentor.org:2710\nudp://public.popcorn-tracker.org:6969/announce\nudp://tracker.opentrackr.org:1337/announce\nhttp://bt.svao-ix.ru/announce\nudp://explodie.org:6969/announce\nwss://tracker.btorrent.xyz\nwss://tracker.openwebtorrent.com","TorrentDisconnectTimeout":30,"EnableDebug":false,"EnableDLNA":false,"EnableBonjour":true,"FriendlyName":"","EnableRutorSearch":false,"EnableTorznabSearch":false,"TorznabUrls":null,"TMDBSettings":{"APIKey":"","APIURL":"https://api.themoviedb.org","ImageURL":"https://image.tmdb.org","ImageURLRu":"https://imagetmdb.com"},"EnableIPv6":false,"DisableTCP":false,"DisableUTP":false,"DisableUPNP":false,"DisableDHT":false,"DisablePEX":false,"DisableUpload":false,"DownloadRateLimit":0,"UploadRateLimit":0,"ConnectionsLimit":25,"PeersListenPort":0,"EnableLPD":true,"LPDIPv6":false,"SslPort":0,"SslCert":"","SslKey":"","ResponsiveMode":true,"ShowFSActiveTorr":true,"StoreSettingsInJson":true,"StoreViewedInJson":false,"TrackTimecode":false,"MergeAllM3U":false}
+2026/12/26 06:54:25 PublicIp4: 13.105.117.245
+[2026-12-26 06:54:25 +0000 NIL github.com/anacrolix/torrent bep14.go:197]
+  msg="Multicasting on 192.168.64.7:63200\n"
+2026/12/26 06:54:25 MCP Streamable HTTP endpoint /mcp
+2026/12/26 06:54:25 Bonjour: advertising TorrServer as _torrserver._tcp on iad20-gt1021-958bfcbe-f2b9-4311-a168-634a888cf915-366EA845BF98:8095 (192.168.64.7)
+2026/12/26 06:54:25 Bonjour: advertising TorrServer as _http._tcp on iad20-gt1021-958bfcbe-f2b9-4311-a168-634a888cf915-366EA845BF98:8095 (192.168.64.7)
+2026/12/26 06:54:25 Internal loopback listener at 127.0.0.1:49221 (TorrServer's own requests only)
+2026/12/26 06:54:25 Start http server at 127.0.0.1:8095
+2026/12/26 06:54:25 trackerslist loaded from https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_best_ip.txt: 20 remote + 14 local
+[2026-12-26 06:54:32 +0000 NIL github.com/anacrolix/torrent client.go:377]
+  msg="dht server on 0.0.0.0:49218 (node id 816b11d6bec1c24cd07cae73e2ac4c6b965878ac) completed bootstrap ({34 25})"
+2026/12/26 06:59:49 add .torrent upload.torrent
+2026/12/26 06:59:49 Create cache for: Kinema.Test.2024.mkv 706238ce57d656d005b6314f10bf06bc15827899
+[2026-12-26 06:59:49 +0000 NIL github.com/anacrolix/torrent bep14.go:361]
+  msg="announcer write udp4 192.168.64.7:63200->239.192.152.143:6771: write: broken pipe"
+2026/12/26 06:59:49 save to db: 706238ce57d656d005b6314f10bf06bc15827899
+2026/12/26 07:00:22 Close cache for: Kinema.Test.2024.mkv 706238ce57d656d005b6314f10bf06bc15827899
+2026/12/26 07:00:22 Torrent closed by library: 706238ce57d656d005b6314f10bf06bc15827899

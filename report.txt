@@ -1,0 +1,102 @@
+PASS engine starts  [ready]
+PASS name Big.Buck.Bunny.2008.1080p.mkv  [ParsedName(title: "Big Buck Bunny", year: Optional(2008), season: nil, episode: nil)]
+PASS name 1917 (2019).mkv  [ParsedName(title: "1917", year: Optional(2019), season: nil, episode: nil)]
+PASS name My Show S02E05 720p.mkv  [ParsedName(title: "My Show", year: nil, season: Optional(2), episode: Optional(5))]
+PASS name 2012.mkv  [ParsedName(title: "2012", year: nil, season: nil, episode: nil)]
+PASS address tailscale
+PASS address lan
+PASS Sample.2008.mkv starts  [t=1.168]
+PASS Sample.2008.mkv plays at normal speed  [video 1.00x]
+PASS Sample.2008.mkv sound at normal speed  [audio 1.00x]
+SHOT Sample.2008.mkv
+1920×1080  23.976 fps  H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 | Decoder: no   Colour: yuv420p bt.1886 | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 52 + 0 | Buffered: 70 s   0.0 MB/s | Smooth motion: 427 real frames, 971 created  (software)
+  log cplayer: Audio device underrun detected.
+PASS smooth motion makes frames  [(429, 1228, 975)]
+PASS seek  [t=41.041]
+subtitle: sid=1 text=Subtitles stay sharp and still visible=yes
+PASS subtitle has text
+SHOT subtitles
+PASS pause
+PASS resume
+PASS smooth off continues at same spot  [t=53.178 ]
+SHOT direct
+  log vo/gpu-next/libplacebo: Spent 1542.415 ms creating vulkan device (slow!)
+PASS HDR.mkv starts  [t=1.083]
+PASS HDR.mkv plays at normal speed  [video 0.99x]
+PASS HDR.mkv sound at normal speed  [audio 1.00x]
+SHOT HDR.mkv
+1280×720  24.000 fps  H.265 / HEVC (High Efficiency Video Coding) | Decoder: no   Colour: yuv420p10 pq | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 0 + 0 | Buffered: 18 s   0.0 MB/s | Smooth motion: 275 real frames, 593 created  (software)
+PASS GPU drawing starts  [t=60.059999999999995]
+PASS GPU drawing plays at normal speed  [video 0.91x]
+PASS GPU drawing sound at normal speed  [audio 1.01x]
+SHOT GPU drawing
+1920×1080  23.976 fps  H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 | Decoder: no   Colour: yuv420p bt.1886 | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 706 + 0 | Buffered: 0 s   0.0 MB/s | Smooth motion: 17 real frames, 0 created  (GPU, copied, surfaces not shared (0))
+  log libmpv_render: Suspected software renderer or indirect context.
+  log cplayer: 
+  log cplayer: Audio/Video desynchronisation detected! Possible reasons include too slow
+  log cplayer: hardware, temporary CPU spikes, broken drivers, and broken files. Audio
+  log cplayer: position will not match to the video (see A-V status field).
+  log cplayer: Consider trying `--profile=fast` and/or `--hwdec=auto` as they may help.
+  log cplayer: 
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+PASS iPad engine ready  [ready]
+PASS iPad torrent listed
+PASS iPad torrent starts  [t=1.167]
+PASS iPad torrent plays at normal speed  [video 0.97x]
+PASS iPad torrent sound at normal speed  [audio 1.00x]
+SHOT iPad torrent
+1280×720  24.000 fps  H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 | Decoder: no   Colour: yuv420p bt.1886 | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 19 + 0 | Buffered: 77 s   0.0 MB/s | Smooth motion: 299 real frames, 681 created  (software)
+PASS iPad skip ahead in torrent  [t=61.25]
+PASS iPad torrent matched to catalogue
+PASS iPad download finishes  [Optional(Kinema.Download.State.done) 45889248/45889248 ]
+PASS iPad download plays offline
+PASS PC engine ready  [ready]
+PASS PC torrent listed
+PASS PC torrent starts  [t=61.083]
+PASS PC torrent plays at normal speed  [video 1.00x]
+PASS PC torrent sound at normal speed  [audio 1.00x]
+SHOT PC torrent
+1280×720  24.000 fps  H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 | Decoder: no   Colour: yuv420p bt.1886 | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 0 + 0 | Buffered: 22 s   0.0 MB/s | Smooth motion: 158 real frames, 356 created  (software)
+PASS PC skip ahead in torrent  [t=61.083]
+PASS PC torrent matched to catalogue
+PASS PC download finishes  [Optional(Kinema.Download.State.done) 45889248/45889248 ]
+PASS PC download plays offline
+PASS offline copy starts  [t=61.041999999999994]
+PASS offline copy plays at normal speed  [video 0.97x]
+PASS offline copy sound at normal speed  [audio 1.00x]
+SHOT offline copy
+1280×720  24.000 fps  H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 | Decoder: no   Colour: yuv420p bt.1886 | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 0 + 0 | Buffered: 25 s   0.0 MB/s | Smooth motion: 96 real frames, 209 created  (software)
+SHOT library
+SHOT torrents
+SHOT sources
+SHOT discover
+SHOT settings
+PASS delete everything
+PASS no download files left  [0]
+PASS iPad torrents gone too
+sleep 1
+stopped 1
+PASS engine restarts after sleep 1  [ready]
+sleep 2
+stopped 2
+PASS engine restarts after sleep 2  [ready]
+sleep 3
+stopped 3
+PASS engine restarts after sleep 3  [ready]
+PASS PC off gives a message
+DONE

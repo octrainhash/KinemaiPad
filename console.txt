@@ -1,0 +1,197 @@
+[32m==>[0m [1mDownloading bottle manifests[0m
+✔︎ Bottle Manifest xcodegen (2.49.1)
+[32m==>[0m [1mFetching downloads for: [32mxcodegen[39m[0m
+✔︎ Bottle xcodegen (2.49.1)
+[34m==>[0m [1mPouring xcodegen--2.49.1.arm64_tahoe.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/xcodegen/2.49.1: 38 files, 10MB
+⚙️  Generating plists...
+⚙️  Generating project...
+⚙️  Writing project...
+Created project at /Users/runner/work/KinemaiPad/KinemaiPad/Kinema.xcodeproj
+** BUILD SUCCEEDED **
+Simulator app ready
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.0oP99y8mDH/ts: OK
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.0oP99y8mDH:
+total 436648
+-rw-r--r--  1 runner  staff    6557941 Dec 26 06:54 HDR.mkv
+-rw-r--r--  1 runner  staff       1876 Dec 26 06:54 s.srt
+-rw-r--r--  1 runner  staff  138590052 Dec 26 06:54 Sample.2008.mkv
+drwxr-xr-x  3 runner  staff         96 Dec 26 06:54 t
+-rwxr-xr-x  1 runner  staff   63911698 Dec 26 06:54 ts
+
+t:
+total 90112
+-rw-r--r--  1 runner  staff  45889248 Dec 26 06:54 Kinema.Test.2024.mkv
+hash 706238ce57d656d005b6314f10bf06bc15827899
+    iPad Pro 13-inch (M5) (B7280DEA-8D5A-496C-B84F-F991F229C2BA) (Shutdown) 
+    iPad Pro 11-inch (M5) (2897D55B-D852-4AE1-B583-58719982232E) (Shutdown) 
+    iPad mini (A17 Pro) (343DA99A-2BE9-4B14-ABDE-71E313ACE11F) (Shutdown) 
+com.kinema.ipad: 8849
+---- ENGINE
+PASS engine starts  [ready]
+sleep 1
+stopped 1
+PASS engine restarts after sleep 1  [ready]
+sleep 2
+stopped 2
+PASS engine restarts after sleep 2  [ready]
+sleep 3
+stopped 3
+PASS engine restarts after sleep 3  [ready]
+DONE
+2026-12-26 06:56:38.554 Df Kinema[8849:6d69] [com.apple.UIKit:BackgroundTask] Creating new assertion because there is no existing background assertion.
+2026-12-26 06:56:38.554 Df Kinema[8849:6d69] [com.apple.UIKit:BackgroundTask] Creating new background assertion
+2026-12-26 06:56:38.554 Df Kinema[8849:6d69] [com.apple.UIKit:BackgroundTask] Created new background assertion <BKSProcessAssertion: 0x600002106fd0>
+2026-12-26 06:56:38.562 Df Kinema[8849:6d69] [com.apple.UIKit:BackgroundTask] Incrementing reference count for background assertion <BKSProcessAssertion: 0x600002106fd0>
+2026-12-26 06:56:38.572 Df Kinema[8849:6d5f] [com.apple.runningboard:general] Added observer for process assertions expiration warning: <_RBSExpirationWarningClient: 0x60000021d080>
+2026-12-26 06:56:39.141 Df Kinema[8849:6d5f] [com.apple.UIKit:BackgroundTask] Reusing background assertion <BKSProcessAssertion: 0x600002106fd0>
+2026-12-26 06:56:39.141 Df Kinema[8849:6d5f] [com.apple.UIKit:BackgroundTask] Incrementing reference count for background assertion <BKSProcessAssertion: 0x600002106fd0>
+2026-12-26 06:56:39.584 Df Kinema[8849:6d74] [com.apple.UIKit:BackgroundTask] Decrementing reference count for assertion <BKSProcessAssertion: 0x600002106fd0> (used by background task with identifier 1: <_UIBackgroundTaskInfo: 0x600001702080>: taskID = 1, taskName = Launch Background Task for Coalescing, creationTime = 353 (elap
+2026-12-26 06:56:39.661 Df Kinema[8849:6d74] [com.apple.UIKit:BackgroundTask] Decrementing reference count for assertion <BKSProcessAssertion: 0x600002106fd0> (used by background task with identifier 2: <_UIBackgroundTaskInfo: 0x60000170fac0>: taskID = 2, taskName = Persistent SceneSession Map Update, creationTime = 353 (elapsed
+2026-12-26 06:56:39.661 Df Kinema[8849:6d74] [com.apple.UIKit:BackgroundTask] Will invalidate assertion: <BKSProcessAssertion: 0x600002106fd0> for task identifier: 2
+2026/12/26 06:56:41 UTC0 Local IPs: [192.168.64.7]
+2026/12/26 06:56:41 UTC0 Set listen port to random autoselect (0)
+2026/12/26 06:56:41 UTC0 Client config: {"CacheSize":67108864,"ReaderReadAHead":95,"PreloadCache":50,"UseDisk":false,"TorrentsSavePath":"","RemoveCacheOnDrop":false,"ForceEncrypt":false,"RetrackersMode":1,"TrackersListURL":"","DefaultTrackers":"http://retracker.local/announce\nhttp://bt4.t-ru.org/ann?magnet\nhttp://retracker.mgts.by:80/announce\nhttp://tracker.city9x.com:2710/announce\nhttp://tracker.electro-torrent.pl:80/announce\nhttp://tracker.internetwarriors.net:1337/announce\nhttp://tracker2.itzmx.com:6961/announce\nudp://opentor.org:2710\nudp://public.popcorn-tracker.org:6969/announce\nudp://tracker.opentrackr.org:1337/announce\nhttp://bt.svao-ix.ru/announce\nudp://explodie.org:6969/announce\nwss://tracker.btorrent.xyz\nwss://tracker.openwebtorrent.com","TorrentDisconnectTimeout":30,"EnableDebug":false,"EnableDLNA":false,"EnableBonjour":true,"FriendlyName":"","EnableRutorSearch":false,"EnableTorznabSearch":false,"TorznabUrls":null,"TMDBSettings":{"APIKey":"","APIURL":"https://api.themoviedb.org","ImageURL":"https://image.tmdb.org","ImageURLRu":"https://imagetmdb.com"},"EnableIPv6":false,"DisableTCP":false,"DisableUTP":false,"DisableUPNP":false,"DisableDHT":false,"DisablePEX":false,"DisableUpload":false,"DownloadRateLimit":0,"UploadRateLimit":0,"ConnectionsLimit":25,"PeersListenPort":0,"EnableLPD":true,"LPDIPv6":false,"SslPort":0,"SslCert":"","SslKey":"","ResponsiveMode":true,"ShowFSActiveTorr":true,"StoreSettingsInJson":true,"StoreViewedInJson":false,"TrackTimecode":false,"MergeAllM3U":false}
+2026/12/26 06:56:41 UTC0 PublicIp4: 13.105.117.245
+[2026-12-26 06:56:41 +0000 NIL github.com/anacrolix/torrent bep14.go:197]
+  msg="Multicasting on 192.168.64.7:52010\n"
+2026/12/26 06:56:41 UTC0 MCP Streamable HTTP endpoint /mcp
+2026/12/26 06:56:41 UTC0 Bonjour: advertising TorrServer as _torrserver._tcp on iad20-gt1021-958bfcbe-f2b9-4311-a168-634a888cf915-366EA845BF98:8090 (192.168.64.7)
+2026/12/26 06:56:41 UTC0 Bonjour: advertising TorrServer as _http._tcp on iad20-gt1021-958bfcbe-f2b9-4311-a168-634a888cf915-366EA845BF98:8090 (192.168.64.7)
+2026/12/26 06:56:41 UTC0 Internal loopback listener at 127.0.0.1:49840 (TorrServer's own requests only)
+2026/12/26 06:56:41 UTC0 Start http server at 127.0.0.1:8090
+2026/12/26 06:56:41 UTC0 Bonjour: stopped
+2026/12/26 06:56:42 UTC0 No migration needed for Settings/BitTorr (already exists or no data)
+2026/12/26 06:56:42 UTC0 Viewed migration result: 0 migrated, 0 skipped
+2026/12/26 06:56:42 UTC0 XPathDBRouter: Registered new DB "JsonDB", total 1 DBs registered
+2026/12/26 06:56:42 UTC0 XPathDBRouter: Registered new route "default" for DB "JsonDB", total 1 routes
+2026/12/26 06:56:42 UTC0 XPathDBRouter: Registered new route "settings" for DB "JsonDB", total 2 routes
+2026/12/26 06:56:42 UTC0 XPathDBRouter: Registered new DB "TDB", total 2 DBs registered
+2026/12/26 06:56:42 UTC0 XPathDBRouter: Registered new route "viewed" for DB "TDB", total 3 routes
+2026/12/26 06:56:42 UTC0 XPathDBRouter: Registered new route "torrents" for DB "TDB", total 4 routes
+2026/12/26 06:56:42 UTC0 Storage: Settings->JSON, Viewed->BBolt, Torrents->BBolt
+2026/12/26 06:56:42 UTC0 Check web port 8090 on [127.0.0.1]
+2026/12/26 06:56:42 UTC0 Start TorrServer MatriX.153 torrent v1.2.31
+2026/12/26 06:56:42 UTC0 Local IPs: [192.168.64.7]
+2026/12/26 06:56:42 UTC0 Set listen port to random autoselect (0)
+2026/12/26 06:56:42 UTC0 Client config: {"CacheSize":67108864,"ReaderReadAHead":95,"PreloadCache":50,"UseDisk":false,"TorrentsSavePath":"","RemoveCacheOnDrop":false,"ForceEncrypt":false,"RetrackersMode":1,"TrackersListURL":"","DefaultTrackers":"http://retracker.local/announce\nhttp://bt4.t-ru.org/ann?magnet\nhttp://retracker.mgts.by:80/announce\nhttp://tracker.city9x.com:2710/announce\nhttp://tracker.electro-torrent.pl:80/announce\nhttp://tracker.internetwarriors.net:1337/announce\nhttp://tracker2.itzmx.com:6961/announce\nudp://opentor.org:2710\nudp://public.popcorn-tracker.org:6969/announce\nudp://tracker.opentrackr.org:1337/announce\nhttp://bt.svao-ix.ru/announce\nudp://explodie.org:6969/announce\nwss://tracker.btorrent.xyz\nwss://tracker.openwebtorrent.com","TorrentDisconnectTimeout":30,"EnableDebug":false,"EnableDLNA":false,"EnableBonjour":true,"FriendlyName":"","EnableRutorSearch":false,"EnableTorznabSearch":false,"TorznabUrls":null,"TMDBSettings":{"APIKey":"","APIURL":"https://api.themoviedb.org","ImageURL":"https://image.tmdb.org","ImageURLRu":"https://imagetmdb.com"},"EnableIPv6":false,"DisableTCP":false,"DisableUTP":false,"DisableUPNP":false,"DisableDHT":false,"DisablePEX":false,"DisableUpload":false,"DownloadRateLimit":0,"UploadRateLimit":0,"ConnectionsLimit":25,"PeersListenPort":0,"EnableLPD":true,"LPDIPv6":false,"SslPort":0,"SslCert":"","SslKey":"","ResponsiveMode":true,"ShowFSActiveTorr":true,"StoreSettingsInJson":true,"StoreViewedInJson":false,"TrackTimecode":false,"MergeAllM3U":false}
+2026/12/26 06:56:42 UTC0 PublicIp4: 13.105.117.245
+[2026-12-26 06:56:42 +0000 NIL github.com/anacrolix/torrent bep14.go:197]
+  msg="Multicasting on 192.168.64.7:60611\n"
+2026/12/26 06:56:42 UTC0 MCP Streamable HTTP endpoint /mcp
+2026/12/26 06:56:42 UTC0 Bonjour: advertising TorrServer as _torrserver._tcp on iad20-gt1021-958bfcbe-f2b9-4311-a168-634a888cf915-366EA845BF98:8090 (192.168.64.7)
+2026/12/26 06:56:42 UTC0 Bonjour: advertising TorrServer as _http._tcp on iad20-gt1021-958bfcbe-f2b9-4311-a168-634a888cf915-366EA845BF98:8090 (192.168.64.7)
+2026/12/26 06:56:42 UTC0 Internal loopback listener at 127.0.0.1:49846 (TorrServer's own requests only)
+2026/12/26 06:56:42 UTC0 Start http server at 127.0.0.1:8090
+[2026-12-26 06:56:43 +0000 NIL github.com/anacrolix/torrent client.go:377]
+  msg="dht server on 0.0.0.0:49832 (node id 786d820d9f333c5549baae46fa6ef2bacb946ef2) completed bootstrap ({25 2})"
+[2026-12-26 06:56:43 +0000 NIL github.com/anacrolix/torrent client.go:377]
+  msg="dht server on 0.0.0.0:49839 (node id 2acd48c665284c3a3703cd385664208e00d121fe) completed bootstrap ({26 4})"
+[2026-12-26 06:56:56 +0000 NIL github.com/anacrolix/torrent client.go:377]
+  msg="dht server on 0.0.0.0:49844 (node id 564e0384b0dac4fad5e1fc5346b2f15adb33894d) completed bootstrap ({47 27})"
+Retired
+pid 10066
+---- REPORT
+PASS engine starts  [ready]
+PASS name Big.Buck.Bunny.2008.1080p.mkv  [ParsedName(title: "Big Buck Bunny", year: Optional(2008), season: nil, episode: nil)]
+PASS name 1917 (2019).mkv  [ParsedName(title: "1917", year: Optional(2019), season: nil, episode: nil)]
+PASS name My Show S02E05 720p.mkv  [ParsedName(title: "My Show", year: nil, season: Optional(2), episode: Optional(5))]
+PASS name 2012.mkv  [ParsedName(title: "2012", year: nil, season: nil, episode: nil)]
+PASS address tailscale
+PASS address lan
+PASS Sample.2008.mkv starts  [t=1.168]
+PASS Sample.2008.mkv plays at normal speed  [video 1.00x]
+PASS Sample.2008.mkv sound at normal speed  [audio 1.00x]
+SHOT Sample.2008.mkv
+1920×1080  23.976 fps  H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 | Decoder: no   Colour: yuv420p bt.1886 | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 52 + 0 | Buffered: 70 s   0.0 MB/s | Smooth motion: 427 real frames, 971 created  (software)
+  log cplayer: Audio device underrun detected.
+PASS smooth motion makes frames  [(429, 1228, 975)]
+PASS seek  [t=41.041]
+subtitle: sid=1 text=Subtitles stay sharp and still visible=yes
+PASS subtitle has text
+SHOT subtitles
+PASS pause
+PASS resume
+PASS smooth off continues at same spot  [t=53.178 ]
+SHOT direct
+  log vo/gpu-next/libplacebo: Spent 1542.415 ms creating vulkan device (slow!)
+PASS HDR.mkv starts  [t=1.083]
+PASS HDR.mkv plays at normal speed  [video 0.99x]
+PASS HDR.mkv sound at normal speed  [audio 1.00x]
+SHOT HDR.mkv
+1280×720  24.000 fps  H.265 / HEVC (High Efficiency Video Coding) | Decoder: no   Colour: yuv420p10 pq | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 0 + 0 | Buffered: 18 s   0.0 MB/s | Smooth motion: 275 real frames, 593 created  (software)
+PASS GPU drawing starts  [t=60.059999999999995]
+PASS GPU drawing plays at normal speed  [video 0.91x]
+PASS GPU drawing sound at normal speed  [audio 1.01x]
+SHOT GPU drawing
+1920×1080  23.976 fps  H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 | Decoder: no   Colour: yuv420p bt.1886 | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 706 + 0 | Buffered: 0 s   0.0 MB/s | Smooth motion: 17 real frames, 0 created  (GPU, copied, surfaces not shared (0))
+  log libmpv_render: Suspected software renderer or indirect context.
+  log cplayer: 
+  log cplayer: Audio/Video desynchronisation detected! Possible reasons include too slow
+  log cplayer: hardware, temporary CPU spikes, broken drivers, and broken files. Audio
+  log cplayer: position will not match to the video (see A-V status field).
+  log cplayer: Consider trying `--profile=fast` and/or `--hwdec=auto` as they may help.
+  log cplayer: 
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+  log cplayer: Audio device underrun detected.
+PASS iPad engine ready  [ready]
+PASS iPad torrent listed
+PASS iPad torrent starts  [t=1.167]
+PASS iPad torrent plays at normal speed  [video 0.97x]
+PASS iPad torrent sound at normal speed  [audio 1.00x]
+SHOT iPad torrent
+1280×720  24.000 fps  H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 | Decoder: no   Colour: yuv420p bt.1886 | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 19 + 0 | Buffered: 77 s   0.0 MB/s | Smooth motion: 299 real frames, 681 created  (software)
+PASS iPad skip ahead in torrent  [t=61.25]
+PASS iPad torrent matched to catalogue
+PASS iPad download finishes  [Optional(Kinema.Download.State.done) 45889248/45889248 ]
+PASS iPad download plays offline
+PASS PC engine ready  [ready]
+PASS PC torrent listed
+PASS PC torrent starts  [t=61.083]
+PASS PC torrent plays at normal speed  [video 1.00x]
+PASS PC torrent sound at normal speed  [audio 1.00x]
+SHOT PC torrent
+1280×720  24.000 fps  H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 | Decoder: no   Colour: yuv420p bt.1886 | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 0 + 0 | Buffered: 22 s   0.0 MB/s | Smooth motion: 158 real frames, 356 created  (software)
+PASS PC skip ahead in torrent  [t=61.083]
+PASS PC torrent matched to catalogue
+PASS PC download finishes  [Optional(Kinema.Download.State.done) 45889248/45889248 ]
+PASS PC download plays offline
+PASS offline copy starts  [t=61.041999999999994]
+PASS offline copy plays at normal speed  [video 0.97x]
+PASS offline copy sound at normal speed  [audio 1.00x]
+SHOT offline copy
+1280×720  24.000 fps  H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 | Decoder: no   Colour: yuv420p bt.1886 | Audio: aac  speed correction 1.000000 | Sync: 0 ms   Dropped: 0 + 0 | Buffered: 25 s   0.0 MB/s | Smooth motion: 96 real frames, 209 created  (software)
+SHOT library
+SHOT torrents
+SHOT sources
+SHOT discover
+SHOT settings
+PASS delete everything
+PASS no download files left  [0]
+PASS iPad torrents gone too
+sleep 1
+stopped 1
+PASS engine restarts after sleep 1  [ready]
+sleep 2
+stopped 2
+PASS engine restarts after sleep 2  [ready]
+sleep 3
+stopped 3
+PASS engine restarts after sleep 3  [ready]
+PASS PC off gives a message
+DONE
+2026/12/26 06:57:22 ffprobe and avprobe not found in $PATH
