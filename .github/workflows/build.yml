@@ -18,11 +18,34 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
           echo "$GITHUB_SHA started $(date -u)" > status.txt
           bash "$GITHUB_WORKSPACE/scripts/publish.sh" run-started "${{ github.token }}"
+  kit:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: kit
+        with:
+          path: Frameworks/TorrServerKit.xcframework
+          key: kit-${{ hashFiles('scripts/kit.sh', 'scripts/torrserver-restart.patch') }}
+      - if: steps.kit.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"; set -o pipefail
+          bash scripts/kit.sh 2>&1 | tee "$RUNNER_TEMP/out/console.txt"
+      - if: failure()
+        run: |
+          cd "$RUNNER_TEMP/out"; echo "$GITHUB_SHA kit failed" > status.txt
+          bash "$GITHUB_WORKSPACE/scripts/publish.sh" build-output "${{ github.token }}"
   ipa:
+    needs: kit
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: Frameworks/TorrServerKit.xcframework
+          key: kit-${{ hashFiles('scripts/kit.sh', 'scripts/torrserver-restart.patch') }}
       - name: Build
         run: |
           set -o pipefail
@@ -38,10 +61,15 @@ jobs:
           echo "$GITHUB_SHA ${{ job.status }}" > status.txt
           bash "$GITHUB_WORKSPACE/scripts/publish.sh" build-output "${{ github.token }}"
   test:
+    needs: kit
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: Frameworks/TorrServerKit.xcframework
+          key: kit-${{ hashFiles('scripts/kit.sh', 'scripts/torrserver-restart.patch') }}
       - name: Test in the iPad simulator
         run: |
           mkdir -p "$RUNNER_TEMP/out"

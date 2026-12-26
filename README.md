@@ -1,20 +1,10 @@
 # Kinema for iPad
 
-A new iPad app based on Kinema's icon and components: VLC playback, TorrServer running on the device, and smooth motion made with Metal.
+Video player and torrent streamer for iPadOS 18 or later. Playback by mpv, torrents by TorrServer (on the iPad or on your PC), and motion smoothing written in Metal.
 
-## Get the IPA
-1. Put this folder in a **private** GitHub repository.
-2. The "Build IPA" action runs by itself. When it finishes, open it and download `Kinema-ipa`.
-3. Unzip it, then install `Kinema.ipa` from Windows with Sideloadly and your Apple ID.
+- `scripts/build.sh` builds the unsigned `Kinema.ipa` on a Mac. GitHub does this on every change and puts it in the `build-output` branch.
+- `test/run.sh` runs the app's self-test in the iPad simulator, using generated videos only.
+- `pc/Start Kinema PC Server.bat` runs TorrServer on Windows and shares it over Tailscale.
+- `scripts/torrserver-restart.patch` is the one change made to TorrServer.
 
-On a Mac with Xcode, run `./scripts/build.sh` instead. The result is `build/Kinema.ipa`.
-
-Needs iPadOS 18 or later.
-
-## Sound during smooth motion
-Smooth motion only adds pictures. VLC's audio resampler, which speeds sound up to catch up after buffering, is turned off, and the audio delay is fixed before playback starts.
-
-## Licences
-VLCKit is LGPL 2.1 and TorrServer is GPL 3.0. If you give the app to other people, those licences apply, including sharing the source.
-
-While Kinema is open, TorrServer can also be reached by other devices on the same Wi-Fi at port 8090.
+mpv and FFmpeg are LGPL and TorrServer is GPL 3.0. If you give the app to other people, those licences apply, including sharing the source.

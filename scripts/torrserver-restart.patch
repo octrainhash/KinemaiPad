@@ -1,0 +1,99 @@
+diff --git a/server/mobile/torrserverkit/torrserverkit.go b/server/mobile/torrserverkit/torrserverkit.go
+index 15ffd21..4d6928b 100644
+--- a/server/mobile/torrserverkit/torrserverkit.go
++++ b/server/mobile/torrserverkit/torrserverkit.go
+@@ -19,6 +19,7 @@ import (
+ var (
+ 	runningMu sync.Mutex
+ 	running   int32
++	dirty     bool // started before and not cleaned up yet
+ )
+ 
+ // StartServer starts the embedded TorrServer HTTP engine and BitTorrent client.
+@@ -31,6 +32,13 @@ func StartServer(port int, dataDir string) string {
+ 		return "server is already running"
+ 	}
+ 
++	// The listener can die on its own (iOS closes it during sleep), leaving the rest open.
++	if dirty {
++		if msg := stopLocked(); msg != "" {
++			return msg
++		}
++	}
++
+ 	if port <= 0 {
+ 		port = 8090
+ 	}
+@@ -56,11 +64,13 @@ func StartServer(port int, dataDir string) string {
+ 
+ 	settings.Args = &settings.ExecArgs{
+ 		Port:     portStr,
++		IPs:      []string{"127.0.0.1"}, // only this app, not the whole network
+ 		Path:     dataDir,
+ 		RDB:      false,
+ 		SearchWA: true,
+ 	}
+ 
++	dirty = true
+ 	if err := server.Start(); err != nil {
+ 		return err.Error()
+ 	}
+@@ -80,10 +90,13 @@ func StopServer() string {
+ 	runningMu.Lock()
+ 	defer runningMu.Unlock()
+ 
+-	if atomic.LoadInt32(&running) == 0 {
++	if !dirty {
+ 		return ""
+ 	}
++	return stopLocked()
++}
+ 
++func stopLocked() string {
+ 	done := make(chan struct{})
+ 	go func() {
+ 		server.Stop()
+@@ -92,9 +105,10 @@ func StopServer() string {
+ 
+ 	select {
+ 	case <-done:
++		dirty = false
+ 		atomic.StoreInt32(&running, 0)
+ 		return ""
+-	case <-time.After(5 * time.Second):
++	case <-time.After(12 * time.Second):
+ 		atomic.StoreInt32(&running, 0)
+ 		return "server shutdown timed out"
+ 	}
+diff --git a/server/settings/db.go b/server/settings/db.go
+index add19b7..ecfeb6e 100644
+--- a/server/settings/db.go
++++ b/server/settings/db.go
+@@ -39,6 +39,10 @@ func (v *TDB) CloseDB() {
+ 		v.db.Close()
+ 		v.db = nil
+ 	}
++	// Let a later start in the same process open the database again.
++	if globalBboltDB == TorrServerDB(v) {
++		globalBboltDB = nil
++	}
+ }
+ 
+ func (v *TDB) Get(xpath, name string) []byte {
+diff --git a/server/web/server.go b/server/web/server.go
+index 2498bb3..97139c6 100644
+--- a/server/web/server.go
++++ b/server/web/server.go
+@@ -262,7 +262,11 @@ func Stop() {
+ 	// Unmount FUSE filesystem if mounted
+ 	fuse.FuseCleanup()
+ 	BTS.Disconnect()
+-	waitChan <- nil
++	// Nobody may be waiting any more if the listener died first (iOS closes it during sleep).
++	select {
++	case waitChan <- nil:
++	case <-time.After(time.Second):
++	}
+ }
+ 
+ // echo godoc

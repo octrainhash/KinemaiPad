@@ -2,14 +2,7 @@
 # Builds an unsigned Kinema.ipa. Needs macOS + Xcode.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VER=MatriX.153
-SUM=fa97cde4ef3351fd60dd8d38899b0a9ed19b48adcdfdca4ef8af6f6c7aea97a8
-if [ ! -d Frameworks/TorrServerKit.xcframework ]; then
-  mkdir -p Frameworks
-  curl -fL --retry 3 -o Frameworks/kit.zip "https://github.com/YouROK/TorrServer/releases/download/$VER/TorrServer-ios-TorrServerKit.xcframework.zip"
-  echo "$SUM  Frameworks/kit.zip" | shasum -a 256 -c -
-  unzip -q Frameworks/kit.zip -d Frameworks && rm Frameworks/kit.zip
-fi
+[ -d Frameworks/TorrServerKit.xcframework ] || bash scripts/kit.sh
 command -v xcodegen >/dev/null || brew install xcodegen
 xcodegen generate
 rm -rf build && mkdir -p build
