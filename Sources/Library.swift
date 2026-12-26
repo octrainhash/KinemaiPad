@@ -5,6 +5,7 @@ enum Source: Codable, Hashable {
     case file(String)                                   // name inside Documents
     case url(String)
     case torrent(hash: String, index: Int, name: String)
+    case jellyfin(String)
 }
 
 struct PlayItem: Codable, Identifiable, Hashable {
@@ -87,6 +88,12 @@ var support: URL {
         recent.removeAll { $0.id == i.id }
         recent.insert(i, at: 0)
         if recent.count > 200 { recent.removeLast(recent.count - 200) }
+    }
+
+    /// Torrent entries can't be played once their torrents are deleted.
+    func forgetTorrents() {
+        recent.removeAll { if case .torrent = $0.source { return true } else { return false } }
+        save()
     }
 
     func forget(_ id: String) { recent.removeAll { $0.id == id }; save() }

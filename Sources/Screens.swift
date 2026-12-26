@@ -1,9 +1,69 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Saves a video for watching offline, and shows how that's going.
+struct SaveButton: View {
+    let item: PlayItem
+    @EnvironmentObject var downloads: Downloads
+    @EnvironmentObject var engine: Engine
+    var body: some View {
+        if case .file = item.source { EmptyView() } else {
+            let d = downloads.find(item.id)
+            Button {
+                switch d?.state {
+                case .running: downloads.pause(item.id)
+                case .done: break
+                default: downloads.start(item, url: engine.playURL(item.source))
+                }
+            } label: {
+                ZStack {
+                    switch d?.state {
+                    case .running:
+                        Circle().stroke(.white.opacity(0.2), lineWidth: 3)
+                        Circle().trim(from: 0, to: max(d?.progress ?? 0, 0.03)).stroke(.tint, style: .init(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                        Image(systemName: "pause.fill").font(.caption2)
+                    case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
+                    case .paused: Image(systemName: "arrow.clockwise.circle")
+                    case .failed: Image(systemName: "exclamationmark.arrow.circlepath")
+                    case nil: Image(systemName: "arrow.down.circle")
+                    }
+                }.font(.title2).frame(width: 30, height: 30).padding(7).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(d?.state == .running ? "Pause download, \(Int((d?.progress ?? 0) * 100)) percent" : d?.state == .done ? "Downloaded" : "Download for offline")
+        }
+    }
+}
+
+struct DownloadRow: View {
+    let d: Download
+    var body: some View {
+        HStack(spacing: 14) {
+            Poster(url: d.item.poster)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(d.item.title).lineLimit(2)
+                if d.state != .done { ProgressView(value: d.progress) }
+                Text(line).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Spacer()
+            SaveButton(item: d.item)
+        }.contentShape(Rectangle())
+    }
+    private var line: String {
+        let got = d.received.formatted(.byteCount(style: .file)), all = d.total.formatted(.byteCount(style: .file))
+        switch d.state {
+        case .done: return "Ready offline, \(all)"
+        case .running: return d.total > 0 ? "\(got) of \(all)" : "Starting…"
+        case .paused: return "Paused at \(got). Tap the arrow to continue."
+        case .failed: return d.error ?? "Stopped. Tap the arrow to try again."
+        }
+    }
+}
+
 struct LibraryView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var router: Router
+    @EnvironmentObject var downloads: Downloads
     @State private var importing = false
     @State private var linking = false
     @State private var link = ""
@@ -13,7 +73,7 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             List {
-                if unfinished.isEmpty && library.files.isEmpty {
+                if unfinished.isEmpty && library.files.isEmpty && downloads.items.isEmpty {
                     ContentUnavailableView("Nothing here yet", systemImage: "film.stack",
                                            description: Text("Add a video file or link with +, or add a torrent in the Torrents tab."))
                         .listRowBackground(Color.clear)
@@ -21,15 +81,24 @@ struct LibraryView: View {
                 if !unfinished.isEmpty {
                     Section("Continue watching") {
                         ForEach(unfinished) { i in
-                            Button { router.playing = i } label: { RecentRow(item: i) }.buttonStyle(.plain)
+                            Button { router.play(i) } label: { RecentRow(item: i) }.buttonStyle(.plain)
                                 .swipeActions { Button("Remove", role: .destructive) { library.forget(i.id) } }
                         }
                     }
                 }
+                if !downloads.items.isEmpty {
+                    Section("Downloads") {
+                        ForEach(downloads.items) { d in
+                            Button { if d.state == .done { router.play(d.item, queue: downloads.items.filter { $0.state == .done }.map(\.item)) } } label: { DownloadRow(d: d) }
+                                .buttonStyle(.plain)
+                                .swipeActions { Button("Delete", role: .destructive) { downloads.remove(d.id) } }
+                        }
+                    }
+                }
                 if !library.files.isEmpty {
-                    Section("On this iPad") {
+                    Section("Your files") {
                         ForEach(library.files, id: \.self) { f in
-                            Button { router.playing = PlayItem(id: "file:" + f, title: (f as NSString).deletingPathExtension, source: .file(f)) } label: {
+                            Button { router.play(PlayItem(id: "file:" + f, title: (f as NSString).deletingPathExtension, source: .file(f))) } label: {
                                 Label(f, systemImage: "play.rectangle").lineLimit(2)
                             }.buttonStyle(.plain)
                             .swipeActions { Button("Delete", role: .destructive) { library.deleteFile(f) } }
@@ -61,7 +130,7 @@ struct LibraryView: View {
                     let l = link.trimmingCharacters(in: .whitespacesAndNewlines); link = ""
                     if l.hasPrefix("magnet:") { router.pendingMagnet = l; router.tab = .torrents }
                     else if let u = URL(string: l), u.scheme != nil {
-                        router.playing = PlayItem(id: "url:" + l, title: u.lastPathComponent.isEmpty ? l : u.lastPathComponent, source: .url(l))
+                        router.play(PlayItem(id: "url:" + l, title: u.lastPathComponent.isEmpty ? l : u.lastPathComponent, source: .url(l)))
                     } else { message = "That doesn't look like a link." }
                 }
                 Button("Cancel", role: .cancel) { link = "" }
@@ -108,12 +177,17 @@ struct TorrentsView: View {
         NavigationStack {
             List {
                 switch engine.status {
-                case .starting: HStack(spacing: 12) { ProgressView(); Text("Starting TorrServer…") }
+                case .starting: HStack(spacing: 12) { ProgressView(); Text(engine.onPC ? "Connecting to your PC…" : "Starting the torrent engine…") }
                 case .failed(let e):
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(e); Button("Try again") { Task { await engine.ensureRunning() } }
+                        Text(e)
+                        HStack(spacing: 20) {
+                            Button("Try again") { Task { await engine.ensureRunning() } }
+                            if engine.onPC { Button("Use this iPad for now") { engine.ignorePC = true; Task { await engine.ensureRunning() } } }
+                        }.buttonStyle(.borderless)
                     }
                 case .ready:
+                    Label(engine.onPC ? "Running on your PC" : "Running on this iPad", systemImage: engine.onPC ? "desktopcomputer" : "ipad").font(.subheadline).foregroundStyle(.secondary)
                     if engine.torrents.isEmpty {
                         ContentUnavailableView("No torrents", systemImage: "arrow.down.circle", description: Text("Add a magnet link or a .torrent file with +."))
                             .listRowBackground(Color.clear)
@@ -194,18 +268,20 @@ struct TorrentDetail: View {
                 }
             }
             ForEach(videos, id: \.self) { f in
-                let name = ((f.path ?? "") as NSString).lastPathComponent
-                let id = "torrent:\(torrent.hash ?? ""):\(f.id ?? 1)"
-                Button {
-                    router.playing = PlayItem(id: id, title: (name as NSString).deletingPathExtension, poster: torrent.poster,
-                                              source: .torrent(hash: torrent.hash ?? "", index: f.id ?? 1, name: name))
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(name).lineLimit(2)
-                        Text((f.length ?? 0).formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(.secondary)
-                        if let r = library.recent.first(where: { $0.id == id }) { ProgressView(value: r.progress) }
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                let i = torrentItem(torrent, torrent.hash ?? "", f)
+                HStack {
+                    Button { router.play(i, queue: videos.map { torrentItem(torrent, torrent.hash ?? "", $0) }) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(((f.path ?? "") as NSString).lastPathComponent).lineLimit(2)
+                            Text((f.length ?? 0).formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(.secondary)
+                            if let r = library.recent.first(where: { $0.id == i.id }) { ProgressView(value: r.progress) }
+                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    SaveButton(item: i)
+                }
+            }
+            if !videos.isEmpty && !engine.onPC {
+                Section { Text("Downloads from this torrent need Kinema to stay open, because it's running on this iPad.").font(.footnote).foregroundStyle(.secondary) }
             }
             if let l = live, let p = l.active_peers {
                 Section { Text("\(p) peers, \(Int64(l.download_speed ?? 0).formatted(.byteCount(style: .file)))/s").foregroundStyle(.secondary) }
@@ -245,24 +321,40 @@ func parseM3U(_ text: String, base: URL) -> [Channel] {
     return out
 }
 
-struct PlaylistsView: View {
+struct SourcesView: View {
     @EnvironmentObject var library: Library
+    @EnvironmentObject var index: SourceIndex
+    @EnvironmentObject var engine: Engine
+    @EnvironmentObject var downloads: Downloads
+    @AppStorage("jellyfinServer") private var jellyfin = ""
     @State private var adding = false
+    @State private var signingIn = false
     @State private var name = ""
     @State private var url = ""
     var body: some View {
         NavigationStack {
             List {
-                if library.playlists.isEmpty {
-                    ContentUnavailableView("No playlists", systemImage: "list.and.film", description: Text("Add the address of an M3U playlist with +."))
-                        .listRowBackground(Color.clear)
-                }
-                ForEach(library.playlists) { p in NavigationLink(p.name, value: p) }
-                    .onDelete { library.playlists.remove(atOffsets: $0); library.save() }
+                Section {
+                    ForEach(library.playlists) { p in NavigationLink(p.name, value: p) }
+                        .onDelete { library.playlists.remove(atOffsets: $0); library.save() }
+                    Button("Add playlist", systemImage: "plus") { adding = true }
+                } header: { Text("Playlists") } footer: { Text("Any M3U playlist address.") }
+                Section {
+                    if Jellyfin.connected && !jellyfin.isEmpty {
+                        LabeledContent("Connected", value: jellyfin)
+                        Button("Disconnect", role: .destructive) { Jellyfin.signOut(); jellyfin = ""; reload() }
+                    } else { Button("Connect Jellyfin", systemImage: "server.rack") { signingIn = true } }
+                } header: { Text("Media server") }
+                Section {
+                    if index.loading { HStack(spacing: 12) { ProgressView(); Text("Reading your sources…") } }
+                    LabeledContent("Videos found", value: index.entries.count.formatted())
+                    ForEach(index.problems, id: \.self) { Text($0).foregroundStyle(.secondary) }
+                    Button("Refresh", systemImage: "arrow.clockwise") { reload() }
+                } footer: { Text("Playlists, your media server, torrents, downloads and files are matched to Discover by name. Titles you have show a play symbol there, and open with a list of what you can play.") }
             }
-            .navigationTitle("Playlists")
+            .navigationTitle("Sources")
             .navigationDestination(for: Playlist.self) { PlaylistDetail(playlist: $0) }
-            .toolbar { Button("Add", systemImage: "plus") { adding = true } }
+            .sheet(isPresented: $signingIn) { JellyfinSignIn { reload() } }
             .alert("Add playlist", isPresented: $adding) {
                 TextField("Name", text: $name)
                 TextField("https://…/list.m3u", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -273,6 +365,36 @@ struct PlaylistsView: View {
                 }
                 Button("Cancel", role: .cancel) { name = ""; url = "" }
             }
+        }
+    }
+    private func reload() { Task { await index.reload(library); index.rebuild(library, engine, downloads) } }
+}
+
+struct JellyfinSignIn: View {
+    let done: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var server = ""
+    @State private var user = ""
+    @State private var password = ""
+    @State private var busy = false
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Server address", text: $server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("User name", text: $user).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Password", text: $password).textContentType(.password)
+                if let error { Text(error).foregroundStyle(.red) }
+                Button(busy ? "Connecting…" : "Connect") {
+                    busy = true; error = nil
+                    Task {
+                        do { try await Jellyfin.signIn(server, user, password); done(); dismiss() } catch { self.error = error.localizedDescription }
+                        busy = false
+                    }
+                }.disabled(busy || server.isEmpty || user.isEmpty)
+            }
+            .navigationTitle("Jellyfin").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Cancel") { dismiss() } }
         }
     }
 }
@@ -289,9 +411,11 @@ struct PlaylistDetail: View {
             if loading { ProgressView() }
             if let error { Text(error) }
             ForEach(items.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { c in
-                Button { router.playing = PlayItem(id: "url:" + c.url, title: c.name, poster: c.logo, source: .url(c.url)) } label: {
-                    Text(c.name).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                HStack {
+                    let i = PlayItem(id: "url:" + c.url, title: c.name, poster: c.logo, source: .url(c.url))
+                    Button { router.play(i) } label: { Text(c.name).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.plain)
+                    if isVideo(URL(string: c.url)?.path ?? "") { SaveButton(item: i) }
+                }
             }
         }
         .searchable(text: $search)
@@ -312,44 +436,81 @@ struct PlaylistDetail: View {
 
 struct SettingsView: View {
     @EnvironmentObject var engine: Engine
+    @EnvironmentObject var downloads: Downloads
+    @EnvironmentObject var library: Library
     @AppStorage("smooth") private var smooth = true
-    @AppStorage("audioOffset") private var audioOffset = 0.0
-    @AppStorage("cacheMs") private var cacheMs = 3000
-    @AppStorage("useRemote") private var useRemote = false
+    @AppStorage("bufferMB") private var bufferMB = 200
+    @AppStorage("autoNext") private var autoNext = true
+    @AppStorage("backgroundAudio") private var backgroundAudio = false
+    @AppStorage("pcAddress") private var pcAddress = ""
     @AppStorage("tmdbKey") private var tmdbKey = ""
-    @AppStorage("remoteAddress") private var remote = ""
+    @State private var draft = ""
+    @State private var confirming = false
+    @State private var wiping = false
+    @State private var message: String?
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Smooth motion", isOn: $smooth)
-                    Stepper("Audio delay: \(Int(audioOffset)) ms", value: $audioOffset, in: -500...500, step: 20)
-                    Picker("Network buffer", selection: $cacheMs) {
-                        Text("1.5 seconds").tag(1500); Text("3 seconds").tag(3000); Text("6 seconds").tag(6000); Text("10 seconds").tag(10000)
+                    TextField("https://my-pc.tailnet.ts.net:8443", text: $draft).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                        .onSubmit(connect)
+                    Button(draft.trimmingCharacters(in: .whitespaces).isEmpty ? "Use this iPad" : "Save and connect", action: connect)
+                    switch engine.status {
+                    case .starting: HStack(spacing: 12) { ProgressView(); Text("Connecting…") }
+                    case .ready: Label(engine.onPC ? "Connected to your PC" : "Torrents run on this iPad", systemImage: "checkmark.circle.fill")
+                    case .failed(let e): Label(e, systemImage: "exclamationmark.triangle.fill")
                     }
-                } header: { Text("Playback") } footer: {
-                    Text("Smooth motion adds in-between frames and shows video at up to 1080p. Turn it off for full 4K quality or longer battery life. These apply from the next video you open.")
+                } header: { Text("PC streaming") } footer: {
+                    Text("Paste your PC's Tailscale serve address. Torrents then download on your PC and stream here as you watch. Leave it empty to run torrents on this iPad.")
                 }
                 Section {
-                    Picker("Run TorrServer", selection: $useRemote) { Text("On this iPad").tag(false); Text("On my computer").tag(true) }
-                    if useRemote {
-                        TextField("192.168.1.10:8090", text: $remote).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                        Button("Connect") { Task { await engine.ensureRunning() } }
-                    }
-                } header: { Text("Torrents") } footer: {
-                    Text("Torrents pause when Kinema is in the background and nothing is playing.")
+                    Button(role: .destructive) { confirming = true } label: {
+                        HStack { Text("Delete all torrents and downloads"); if wiping { Spacer(); ProgressView() } }
+                    }.disabled(wiping)
+                } header: { Text("Storage") } footer: {
+                    Text("Offline downloads use \(downloads.usedBytes.formatted(.byteCount(style: .file))). Videos you added yourself are kept.")
                 }
-                .onChange(of: useRemote) { _, _ in engine.torrents = []; Task { await engine.ensureRunning() } }
+                Section {
+                    Toggle("Smooth motion", isOn: $smooth)
+                    Toggle("Play next episode automatically", isOn: $autoNext)
+                    Toggle("Keep sound playing in the background", isOn: $backgroundAudio)
+                    Picker("Rolling buffer", selection: $bufferMB) { ForEach([100, 200, 300, 500], id: \.self) { Text("\($0) MB").tag($0) } }
+                } header: { Text("Playback") } footer: {
+                    Text("Smooth motion adds in-between frames at your screen's full resolution. HDR films are converted to standard range while it's on. Turn it off for true HDR on screens that support it.")
+                }
                 Section {
                     TextField("TMDB API key", text: $tmdbKey).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } header: { Text("Discover") } footer: {
-                    Text("Get a free key at themoviedb.org under Settings, API. It stays on this iPad.")
-                }
+                } header: { Text("Discover") } footer: { Text("Get a free key at themoviedb.org under Settings, API. It stays on this iPad.") }
                 Section("About") {
-                    Text("Playback by VLC (VLCKit, LGPL 2.1). Torrent streaming by TorrServer (GPL 3.0). This product uses the TMDB API but is not endorsed or certified by TMDB.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Playback by mpv and FFmpeg (LGPL). Torrent streaming by TorrServer (GPL 3.0). This product uses the TMDB API but is not endorsed or certified by TMDB.").font(.footnote).foregroundStyle(.secondary)
                 }
-            }.navigationTitle("Settings")
+            }
+            .navigationTitle("Settings")
+            .onAppear { draft = pcAddress }
+            .confirmationDialog("Delete all torrents and downloads?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Delete everything", role: .destructive) {
+                    wiping = true
+                    Task {
+                        downloads.removeAll()
+                        let problem = await engine.wipe()
+                        library.forgetTorrents()
+                        wiping = false
+                        message = problem ?? "Everything was deleted."
+                    }
+                }
+            } message: {
+                Text(engine.pc == nil ? "This removes every torrent and offline download on this iPad. It can't be undone."
+                     : "This removes every torrent on your PC server, and every torrent and offline download on this iPad. It can't be undone.")
+            }
+            .notice($message)
         }
+    }
+    private func connect() {
+        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty && Engine.parse(t) == nil { message = "That address doesn't look right. It should look like https://my-pc.tailnet.ts.net:8443"; return }
+        pcAddress = t; draft = t
+        engine.ignorePC = false; engine.torrents = []
+        Task { await engine.ensureRunning() }
     }
 }
 

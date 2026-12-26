@@ -1,19 +1,22 @@
 import MetalKit
 import QuartzCore
+import CoreVideo
 
-/// Draws VLC's frames and creates extra in-between ones.
+/// Shows the frames mpv draws and creates extra in-between ones.
 ///
-/// It only ever adds pictures. Video is shown a fixed `latency` late and the player
-/// delays audio by the same constant amount from the start, so neither the playback
-/// speed nor the audio is touched while a film is running.
+/// It only ever adds pictures. Video is shown a fixed `latency` late and mpv delays audio
+/// by the same constant amount, so playback speed and audio pitch are never touched.
 final class SmoothRenderer {
     static let latency = 0.060
 
+    struct Target { let buffer: CVPixelBuffer; let index: Int; let generation: Int }
     private struct Slot {
+        let buffer: CVPixelBuffer
+        let keep: CVMetalTexture
         let color: MTLTexture, l4: MTLTexture, l16: MTLTexture
         let coarse: MTLTexture, fine: MTLTexture, motion: MTLTexture
         var time: Double = 0
-        var linked = false   // motion from the previous frame is valid
+        var linked = false      // motion from the previous frame is valid
     }
     private struct Uni { var t: Float; var interpolate: UInt32 }
 
@@ -21,19 +24,25 @@ final class SmoothRenderer {
     private let queue: MTLCommandQueue
     private let down, coarse, fine, median: MTLComputePipelineState
     private let pipe: MTLRenderPipelineState
+    private var cache: CVMetalTextureCache?
     private let lock = NSLock()
     private var slots: [Slot] = []
     private var order: [Int] = []          // slot indexes, oldest first
-    private var size = (w: 0, h: 0)
+    private var free: [Int] = []
+    private var prepared = Set<Int>()      // slots whose brightness maps are filled in
+    private var generation = 0
     private var interval = 1.0 / 24
     private var lastArrival = 0.0
     private var slowFrames = 0
-    private var restUntil = 0.0            // interpolation paused while the GPU cools off
-    private var _enabled = true
+    private var restUntil = 0.0            // interpolation paused while the GPU can't keep up
+    private var stopped = false
+    private var shown = 0, made = 0, received = 0
 
-    var enabled: Bool {
-        get { lock.withLock { _enabled } }
-        set { lock.withLock { _enabled = newValue } }
+    /// (real frames received, pictures shown, of those created in between)
+    var counts: (Int, Int, Int) { lock.withLock { (received, shown, made) } }
+    var suspended: Bool {
+        get { lock.withLock { stopped } }
+        set { lock.withLock { stopped = newValue; lastArrival = 0 } }
     }
 
     @MainActor init?(view: MTKView) {
@@ -49,6 +58,8 @@ final class SmoothRenderer {
         guard let a = compute("lumaDown4"), let b = compute("motionCoarse"), let c = compute("motionFine"),
               let d = compute("motionMedian"), let r = try? dev.makeRenderPipelineState(descriptor: rd) else { return nil }
         device = dev; queue = q; down = a; coarse = b; fine = c; median = d; pipe = r
+        CVMetalTextureCacheCreate(nil, nil, dev, nil, &cache)
+        guard cache != nil else { return nil }
         view.device = dev
         view.colorPixelFormat = .bgra8Unorm
         view.framebufferOnly = true
@@ -56,37 +67,67 @@ final class SmoothRenderer {
         view.preferredFramesPerSecond = UIScreen.main.maximumFramesPerSecond
     }
 
-    private func texture(_ f: MTLPixelFormat, _ w: Int, _ h: Int, cpu: Bool = false) -> MTLTexture? {
+    private func texture(_ f: MTLPixelFormat, _ w: Int, _ h: Int) -> MTLTexture? {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: max(1, w), height: max(1, h), mipmapped: false)
-        d.usage = cpu ? [.shaderRead] : [.shaderRead, .shaderWrite]
-        d.storageMode = cpu ? .shared : .private
+        d.usage = [.shaderRead, .shaderWrite]
+        d.storageMode = .private
         return device.makeTexture(descriptor: d)
     }
 
-    private func rebuild(_ w: Int, _ h: Int) {
-        slots = []; order = []; prepared = []; size = (w, h)
+    /// Makes drawing surfaces of the given size. Called on the video thread.
+    func resize(_ w: Int, _ h: Int) -> [Target] {
+        guard let cache else { return [] }
+        let attrs: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any](),
+                                      kCVPixelBufferMetalCompatibilityKey: true,
+                                      kCVPixelBufferOpenGLESCompatibilityKey: true]
         let w4 = (w + 3) / 4, h4 = (h + 3) / 4, w16 = (w4 + 3) / 4, h16 = (h4 + 3) / 4
+        var new: [Slot] = []
         for _ in 0..<7 {
-            guard let c = texture(.rgba8Unorm, w, h, cpu: true), let l4 = texture(.r16Float, w4, h4),
-                  let l16 = texture(.r16Float, w16, h16), let m1 = texture(.rgba16Float, w16, h16),
-                  let m2 = texture(.rgba16Float, w16, h16), let m3 = texture(.rgba16Float, w16, h16)
-            else { slots = []; return }
-            slots.append(Slot(color: c, l4: l4, l16: l16, coarse: m1, fine: m2, motion: m3))
+            var pb: CVPixelBuffer?
+            CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, attrs as CFDictionary, &pb)
+            guard let pb else { break }
+            var ct: CVMetalTexture?
+            CVMetalTextureCacheCreateTextureFromImage(nil, cache, pb, nil, .bgra8Unorm, w, h, 0, &ct)
+            guard let ct, let color = CVMetalTextureGetTexture(ct),
+                  let l4 = texture(.r16Float, w4, h4), let l16 = texture(.r16Float, w16, h16),
+                  let m1 = texture(.rgba16Float, w16, h16), let m2 = texture(.rgba16Float, w16, h16),
+                  let m3 = texture(.rgba16Float, w16, h16) else { break }
+            new.append(Slot(buffer: pb, keep: ct, color: color, l4: l4, l16: l16, coarse: m1, fine: m2, motion: m3))
+        }
+        lock.lock(); defer { lock.unlock() }
+        generation += 1
+        slots = new.count == 7 ? new : []
+        order = []; prepared = []; free = Array(slots.indices); lastArrival = 0
+        return slots.indices.map { Target(buffer: slots[$0].buffer, index: $0, generation: generation) }
+    }
+
+    /// The surface to draw the next frame into. It isn't on screen or being read.
+    func acquire() -> Int? {
+        lock.withLock {
+            if let i = free.popLast() { return i }
+            return order.isEmpty ? nil : order.removeFirst()
         }
     }
 
-    /// Called on VLC's video thread.
-    func push(_ pixels: UnsafeRawPointer, width: Int, height: Int, stride: Int) {
+    /// Hands over a finished frame. `repeated` means the same picture was redrawn.
+    func commit(_ i: Int, repeated: Bool) {
         let now = CACurrentMediaTime()
         lock.lock(); defer { lock.unlock() }
-        if size.w != width || size.h != height || slots.isEmpty { rebuild(width, height) }
-        guard !slots.isEmpty else { return }
+        guard slots.indices.contains(i) else { return }
+        slots[i].linked = false
+        if repeated, let last = order.last {
+            slots[i].time = slots[last].time + 0.0005
+            prepared.remove(i)
+            order.append(i)
+            return
+        }
+        received += 1
 
         // Even out arrival jitter. After a gap, start clean: no catching up, no fast-forward.
         let gap = now - lastArrival
         var stamp = now, continuous = false
         if let last = order.last, gap < 0.15 {
-            if gap > 0.008 { interval += (min(max(gap, 1.0 / 65), 0.1) - interval) * 0.08 }
+            if gap > 0.004 { interval += (min(max(gap, 1.0 / 125), 0.1) - interval) * 0.08 }
             let predicted = slots[last].time + interval
             let err = now - predicted
             if abs(err) < interval * 0.75 { stamp = predicted + err * 0.12 }
@@ -94,29 +135,20 @@ final class SmoothRenderer {
             continuous = true
         }
         lastArrival = now
-
-        // Keep a few frames of history so the GPU never reads a texture being overwritten.
-        let i = order.count < slots.count ? order.count : order.removeFirst()
-        slots[i].color.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: stride)
         slots[i].time = stamp
-        slots[i].linked = false
 
-        // Material already near the display rate gains nothing from interpolation.
-        let wanted = _enabled && interval > 1.0 / 50 && now > restUntil
+        // Material already near 60 fps gains nothing from interpolation.
+        let wanted = !stopped && interval > 1.0 / 50 && now > restUntil
         if wanted, let cb = queue.makeCommandBuffer(), let e = cb.makeComputeCommandEncoder() {
             let s = slots[i]
-            var color: UInt32 = 1
-            run(e, down, [s.color, s.l4], s.l4, &color)
-            color = 0
-            run(e, down, [s.l4, s.l16], s.l16, &color)
-            if continuous, let p = order.last {
+            run(e, down, [s.color, s.l4], s.l4, 1)
+            run(e, down, [s.l4, s.l16], s.l16, 0)
+            if continuous, let p = order.last, prepared.contains(p) {
                 let a = slots[p]
-                if prepared.contains(p) {
-                    run(e, coarse, [a.l16, s.l16, s.coarse], s.coarse, nil)
-                    run(e, fine, [a.l4, s.l4, s.coarse, s.fine], s.fine, nil)
-                    run(e, median, [s.fine, s.motion], s.motion, nil)
-                    slots[i].linked = true
-                }
+                run(e, coarse, [a.l16, s.l16, s.coarse], s.coarse, nil)
+                run(e, fine, [a.l4, s.l4, s.coarse, s.fine], s.fine, nil)
+                run(e, median, [s.fine, s.motion], s.motion, nil)
+                slots[i].linked = true
             }
             prepared.insert(i)
             e.endEncoding()
@@ -127,7 +159,6 @@ final class SmoothRenderer {
         }
         order.append(i)
     }
-    private var prepared = Set<Int>()      // slots whose brightness maps are filled in
 
     /// If motion search can't keep up, rest for a while instead of stuttering.
     private func measured(_ seconds: Double) {
@@ -137,41 +168,38 @@ final class SmoothRenderer {
         }
     }
 
-    private func run(_ e: MTLComputeCommandEncoder, _ p: MTLComputePipelineState, _ tex: [MTLTexture],
-                     _ out: MTLTexture, _ flag: UnsafeMutablePointer<UInt32>?) {
+    private func run(_ e: MTLComputeCommandEncoder, _ p: MTLComputePipelineState, _ tex: [MTLTexture], _ out: MTLTexture, _ flag: UInt32?) {
         e.setComputePipelineState(p)
         for (i, t) in tex.enumerated() { e.setTexture(t, index: i) }
-        if let flag { e.setBytes(flag, length: 4, index: 0) }
-        let w = p.threadExecutionWidth
-        e.dispatchThreads(MTLSize(width: out.width, height: out.height, depth: 1),
-                          threadsPerThreadgroup: MTLSize(width: w, height: max(1, p.maxTotalThreadsPerThreadgroup / w), depth: 1))
+        if var f = flag { e.setBytes(&f, length: 4, index: 0) }
+        // Whole groups work on every GPU; writes past the edge are ignored.
+        e.dispatchThreadgroups(MTLSize(width: (out.width + 7) / 8, height: (out.height + 7) / 8, depth: 1),
+                               threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
     }
 
-    func reset() { lock.withLock { order = []; prepared = []; slots = []; lastArrival = 0 } }
-
     @MainActor func render(in view: MTKView) {
+        // Waiting for the screen happens before taking the lock, so it can't hold up the video thread.
+        if suspended { return }
+        guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
+              let cb = queue.makeCommandBuffer() else { return }
         lock.lock(); defer { lock.unlock() }
-        guard let last = order.last, let pass = view.currentRenderPassDescriptor,
-              let drawable = view.currentDrawable, let cb = queue.makeCommandBuffer(),
-              let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
+        guard let last = order.last, let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
         // Find the pair of real frames around the moment being shown.
         let show = CACurrentMediaTime() - Self.latency
-        var b = last, a = last, t: Float = 1
+        var a = last, b = last, t: Float = 1
         if let k = order.firstIndex(where: { slots[$0].time > show }) {
-            b = order[k]
+            b = order[k]; a = b
             if k > 0 {
                 a = order[k - 1]
-                let span = slots[b].time - slots[a].time
-                t = Float(min(max((show - slots[a].time) / max(span, 0.001), 0), 1))
+                t = Float(min(max((show - slots[a].time) / max(slots[b].time - slots[a].time, 0.001), 0), 1))
                 if !slots[b].linked { b = a }   // not smoothed: hold the earlier frame
             }
         }
-        var u = Uni(t: t, interpolate: a != b && slots[b].linked && _enabled ? 1 : 0)
-        let vw = Float(view.drawableSize.width), vh = Float(max(view.drawableSize.height, 1))
-        let va = vw / vh, fa = Float(size.w) / Float(max(size.h, 1))
-        var scale = fa > va ? SIMD2<Float>(1, va / fa) : SIMD2<Float>(fa / va, 1)
+        let mix = a != b
+        var u = Uni(t: t, interpolate: mix ? 1 : 0)
+        shown += 1
+        if mix && t > 0.02 && t < 0.98 { made += 1 }
         e.setRenderPipelineState(pipe)
-        e.setVertexBytes(&scale, length: 8, index: 0)
         e.setFragmentTexture(slots[a].color, index: 0)
         e.setFragmentTexture(slots[b].color, index: 1)
         e.setFragmentTexture(slots[b].motion, index: 2)
@@ -186,7 +214,8 @@ final class SmoothRenderer {
 /// Hooks the renderer up to the screen's refresh.
 final class SmoothViewDriver: NSObject, MTKViewDelegate {
     let renderer: SmoothRenderer
+    var onResize: ((Int, Int) -> Void)?
     init(_ r: SmoothRenderer) { renderer = r; super.init() }
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { onResize?(Int(size.width), Int(size.height)) }
     func draw(in view: MTKView) { renderer.render(in: view) }
 }

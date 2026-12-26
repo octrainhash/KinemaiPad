@@ -1,0 +1,117 @@
+#if targetEnvironment(simulator)
+import SwiftUI
+
+/// Runs the app's real features end to end in the iPad simulator. Never part of the iPad build.
+@MainActor struct SimTest {
+    let library: Library, engine: Engine, router: Router, downloads: Downloads, index: SourceIndex
+    init(_ l: Library, _ e: Engine, _ r: Router, _ d: Downloads, _ i: SourceIndex) { library = l; engine = e; router = r; downloads = d; index = i }
+    static weak var player: PlayerModel?
+
+    private func say(_ s: String) {
+        print("KTEST", s)
+        let u = documents.appendingPathComponent("report.txt")
+        let old = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+        try? (old + s + "\n").write(to: u, atomically: true, encoding: .utf8)
+    }
+    private func check(_ name: String, _ ok: Bool, _ more: String = "") { say((ok ? "PASS " : "FAIL ") + name + (more.isEmpty ? "" : "  [\(more)]")) }
+    private func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+    private func until(_ s: Double, _ f: () -> Bool) async -> Bool {
+        for _ in 0..<Int(s * 5) { if f() { return true }; await wait(0.2) }
+        return f()
+    }
+
+    private func watch(_ name: String, _ item: PlayItem, seconds: Double = 8) async {
+        router.play(item)
+        let ok = await until(40) { (Self.player?.time ?? 0) > 1 && Self.player?.buffering == false }
+        guard let p = Self.player else { check(name + " opens", false, "no player"); return }
+        check(name + " starts", ok, p.failure ?? "t=\(p.time)")
+        let t0 = p.time, c0 = p.core?.double("audio-pts") ?? 0, w0 = Date()
+        say("SHOT \(name)"); await wait(seconds)
+        let wall = Date().timeIntervalSince(w0), moved = p.time - t0, audio = (p.core?.double("audio-pts") ?? 0) - c0
+        check(name + " plays at normal speed", abs(moved / wall - 1) < 0.12, String(format: "video %.2fx", moved / wall))
+        if c0 > 0 { check(name + " sound at normal speed", abs(audio / wall - 1) < 0.12, String(format: "audio %.2fx", audio / wall)) }
+        say(p.stats.replacingOccurrences(of: "\n", with: " | "))
+        for l in p.core?.log ?? [] { say("  log " + l) }
+    }
+    private func stop() async { router.playing = nil; await wait(2) }
+
+    func run() async {
+        try? FileManager.default.removeItem(at: documents.appendingPathComponent("report.txt"))
+        let d = UserDefaults.standard
+        let torrent = documents.appendingPathComponent("test.torrent")
+        d.set(true, forKey: "smooth"); d.set(true, forKey: "showStats"); d.removeObject(forKey: "pcAddress"); d.set(false, forKey: "autoNext")
+
+        // Names
+        for (n, t, y, s, e) in [("Big.Buck.Bunny.2008.1080p.mkv", "Big Buck Bunny", 2008, nil, nil), ("1917 (2019).mkv", "1917", 2019, nil, nil),
+                                ("My Show S02E05 720p.mkv", "My Show", nil, 2, 5), ("2012.mkv", "2012", nil, nil, nil)] as [(String, String, Int?, Int?, Int?)] {
+            check("name \(n)", parseName(n) == ParsedName(title: t, year: y, season: s, episode: e), "\(parseName(n))")
+        }
+        check("address tailscale", Engine.parse("pc.tail1.ts.net:8443")?.absoluteString == "https://pc.tail1.ts.net:8443")
+        check("address lan", Engine.parse("192.168.1.5")?.absoluteString == "http://192.168.1.5:8090")
+
+        // Local files
+        library.refreshFiles()
+        for f in ["Sample.2008.mkv", "HDR.mkv"] { await watch(f, PlayItem(id: "file:" + f, title: f, source: .file(f))); 
+            if f.hasPrefix("Sample"), let p = Self.player {
+                let c = p.renderer?.counts ?? (0, 0, 0)
+                check("smooth motion makes frames", p.smoothActive && c.2 > 40, "\(c)")
+                p.seek(to: 40); let ok = await until(15) { p.time > 41 && p.time < 50 }
+                check("seek", ok, "t=\(p.time)")
+                p.choose(subtitle: "1"); await wait(1.5); say("SHOT subtitles"); await wait(2)
+                p.toggle(); await wait(1); let a = p.time; await wait(1.5); check("pause", abs(p.time - a) < 0.1)
+                p.toggle(); await wait(1.5); check("resume", p.time > a + 0.5)
+                d.set(false, forKey: "smooth"); p.restart()
+                let ok2 = await until(25) { p.time > a + 3 && !p.buffering }
+                check("smooth off continues at same spot", ok2 && !p.smoothActive, "t=\(p.time) \(p.failure ?? "")"); say("SHOT direct"); await wait(3)
+                for l in p.core?.log ?? [] { say("  log " + l) }
+                d.set(true, forKey: "smooth")
+            }
+            await stop() }
+
+        // Torrent on this device, then on the "PC"
+        for pc in [false, true] {
+            let who = pc ? "PC" : "iPad"
+            if pc { d.set("http://127.0.0.1:8095", forKey: "pcAddress") }
+            await engine.ensureRunning()
+            check("\(who) engine ready", engine.status == .ready && engine.onPC == pc, "\(engine.status)")
+            do { try await engine.add(file: torrent) } catch { check("\(who) add torrent", false, error.localizedDescription) }
+            check("\(who) torrent listed", engine.torrents.count == 1)
+            guard let t = engine.torrents.first, let h = t.hash else { continue }
+            var file: TorrentFile?
+            for _ in 0..<20 { if let f = try? await engine.details(h).file_stats?.first(where: { isVideo($0.path ?? "") }) { file = f; break }; await wait(1) }
+            guard let f = file else { check("\(who) file list", false); continue }
+            let item = torrentItem(t, h, f)
+            await watch("\(who) torrent", item, seconds: 5)
+            Self.player?.seek(to: 60); let ok = await until(20) { (Self.player?.time ?? 0) > 61 }
+            check("\(who) skip ahead in torrent", ok, "t=\(Self.player?.time ?? 0)")
+            await stop()
+            index.rebuild(library, engine, downloads)
+            check("\(who) torrent matched to catalogue", !index.matches(Title(id: 1, title: "Kinema Test", release_date: "2024-01-01", media_type: "movie")).isEmpty)
+            downloads.remove(item.id)
+            downloads.start(item, url: engine.playURL(item.source))
+            _ = await until(60) { downloads.find(item.id)?.state != .running }
+            let g = downloads.find(item.id)
+            check("\(who) download finishes", g?.state == .done && g?.total == f.length, "\(String(describing: g?.state)) \(g?.total ?? 0)/\(f.length ?? 0) \(g?.error ?? "")")
+            check("\(who) download plays offline", downloads.localURL(item.id) != nil)
+        }
+        if let i = downloads.items.first { await watch("offline copy", i.item, seconds: 3); await stop() }
+        router.tab = .library; await wait(2); say("SHOT library"); await wait(2)
+        router.tab = .torrents; await wait(2); say("SHOT torrents"); await wait(2)
+        router.tab = .sources; await wait(2); say("SHOT sources"); await wait(2)
+        router.tab = .discover; await wait(2); say("SHOT discover"); await wait(2)
+        router.tab = .settings; await wait(2); say("SHOT settings"); await wait(2)
+
+        downloads.removeAll()
+        let problem = await engine.wipe()
+        check("delete everything", problem == nil && engine.torrents.isEmpty && downloads.items.isEmpty, problem ?? "")
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: Downloads.folder.path))?.count ?? 0
+        check("no download files left", left == 0, "\(left)")
+        d.removeObject(forKey: "pcAddress"); await engine.ensureRunning()
+        check("iPad torrents gone too", engine.status == .ready && engine.torrents.isEmpty)
+        d.set("http://127.0.0.1:9", forKey: "pcAddress"); await engine.ensureRunning()
+        if case .failed = engine.status { check("PC off gives a message", true) } else { check("PC off gives a message", false) }
+        d.removeObject(forKey: "pcAddress")
+        say("DONE")
+    }
+}
+#endif

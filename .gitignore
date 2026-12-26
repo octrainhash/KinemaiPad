@@ -5,3 +5,4 @@ build/
 *.xcworkspace
 *.ipa
 Info.plist
+build-spm/

@@ -11,23 +11,16 @@ if [ ! -d Frameworks/TorrServerKit.xcframework ]; then
   unzip -q Frameworks/kit.zip -d Frameworks && rm Frameworks/kit.zip
 fi
 command -v xcodegen >/dev/null || brew install xcodegen
-command -v pod >/dev/null || brew install cocoapods
 xcodegen generate
-pod install --repo-update
 rm -rf build && mkdir -p build
-xcodebuild -workspace Kinema.xcworkspace -scheme Kinema -configuration Release \
-  -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/dd \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build/log.txt | grep -E 'error:|warning: unre|BUILD|ld:' || true
-APP=build/dd/Build/Products/Release-iphoneos/Kinema.app
-[ -x "$APP/Kinema" ] || { echo "Build failed"; grep -n 'error' build/log.txt | head -40; exit 1; }
-# Smooth motion needs this VLC function to be visible at run time.
-FOUND=no
-for b in "$APP/Kinema" "$APP"/Frameworks/*.framework/*; do
-  [ -f "$b" ] || continue
-  if [ "$(nm -gU "$b" 2>/dev/null | grep -c '_libvlc_video_set_format_callbacks$')" -gt 0 ]; then FOUND=yes; fi
-done
-echo "Smooth motion hook present: $FOUND"
-[ "$FOUND" = yes ] || echo "::warning::VLC frame hook not found, smooth motion would be unavailable"
+SDK=${1:-iphoneos}
+if [ "$SDK" = iphonesimulator ]; then DEST='generic/platform=iOS Simulator'; EXTRA="ARCHS=arm64"; else DEST='generic/platform=iOS'; EXTRA=""; fi
+xcodebuild -project Kinema.xcodeproj -scheme Kinema -configuration Release -sdk "$SDK" -destination "$DEST" $EXTRA \
+  -derivedDataPath build/dd -clonedSourcePackagesDirPath build-spm -skipPackagePluginValidation \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build/log.txt | grep -E 'error:|BUILD|ld:|Undefined' || true
+APP=build/dd/Build/Products/Release-$SDK/Kinema.app
+[ -x "$APP/Kinema" ] || { echo "Build failed"; grep -nE 'error|Undefined|ld:' build/log.txt | head -60; exit 1; }
+[ "$SDK" = iphoneos ] || { echo "Simulator app ready"; exit 0; }
 mkdir -p build/Payload && cp -R "$APP" build/Payload/
 (cd build && zip -qry Kinema.ipa Payload)
 ls -lh build/Kinema.ipa

@@ -1,0 +1,8 @@
+/home/claude/kinemaipad/test/seed.py:12: DeprecationWarning: add_files is deprecated, use list_files() instead
+  fs = lt.file_storage(); lt.add_files(fs, video)
+/home/claude/kinemaipad/test/seed.py:13: DeprecationWarning: create_torrent constructor from file_storage is deprecated
+  ct = lt.create_torrent(fs); ct.add_tracker(f'http://127.0.0.1:{TP}/announce'); lt.set_piece_hashes(ct, os.path.dirname(video))
+Traceback (most recent call last):
+  File "/home/claude/kinemaipad/test/seed.py", line 13, in <module>
+    ct = lt.create_torrent(fs); ct.add_tracker(f'http://127.0.0.1:{TP}/announce'); lt.set_piece_hashes(ct, os.path.dirname(video))
+RuntimeError: no files in torrent [libtorrent:16]

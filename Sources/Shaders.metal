@@ -84,11 +84,11 @@ kernel void motionMedian(texture2d<float, access::read> inp [[texture(0)]],
 
 struct VOut { float4 pos [[position]]; float2 uv; };
 
-vertex VOut quadVertex(uint id [[vertex_id]], constant float2 &scale [[buffer(0)]]) {
+vertex VOut quadVertex(uint id [[vertex_id]]) {
     float2 q = float2((id << 1) & 2, id & 2); // 0..2 triangle
     VOut o;
     o.uv = q;
-    o.pos = float4((q.x * 2 - 1) * scale.x, (1 - q.y * 2) * scale.y, 0, 1);
+    o.pos = float4(q.x * 2 - 1, 1 - q.y * 2, 0, 1);
     return o;
 }
 
@@ -97,7 +97,6 @@ struct Uni { float t; uint interpolate; };
 fragment float4 quadFragment(VOut in [[stage_in]],
                              texture2d<float> a [[texture(0)]], texture2d<float> b [[texture(1)]],
                              texture2d<float> mv [[texture(2)]], constant Uni &u [[buffer(0)]]) {
-    if (any(in.uv > 1.0)) return float4(0, 0, 0, 1); // letterbox part of the big triangle
     if (!u.interpolate) return float4(b.sample(linN, in.uv).rgb, 1);
     float2 size = float2(b.get_width(), b.get_height());
     // Vectors cover whole 16px blocks even when the frame height isn't a multiple of 16.
@@ -106,7 +105,17 @@ fragment float4 quadFragment(VOut in [[stage_in]],
     float3 ca = a.sample(linN, in.uv - h * u.t).rgb;
     float3 cb = b.sample(linN, in.uv + h * (1.0 - u.t)).rgb;
     // Where the two disagree (cuts, things appearing), show a real frame instead of a ghost.
-    float bad = smoothstep(0.12, 0.30, abs(dot(ca - cb, kLuma)));
-    float3 real = u.t < 0.5 ? a.sample(linN, in.uv).rgb : b.sample(linN, in.uv).rgb;
-    return float4(mix(mix(ca, cb, u.t), real, bad), 1);
+    float moved = abs(dot(ca - cb, kLuma));
+    float bad = smoothstep(0.12, 0.30, moved);
+    float3 a0 = a.sample(linN, in.uv).rgb, b0 = b.sample(linN, in.uv).rgb;
+    float3 c = mix(mix(ca, cb, u.t), u.t < 0.5 ? a0 : b0, bad);
+    // Things that sit still over a moving picture (subtitles, logos, black bars) stay put.
+    float still = 0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        float2 o = in.uv + float2(i, j) / size;
+        still = max(still, abs(dot(a.sample(linN, o).rgb - b.sample(linN, o).rgb, kLuma)));
+    }
+    float hold = max(1.0 - smoothstep(0.008, 0.030, still),
+                     smoothstep(0.01, 0.06, moved - abs(dot(a0 - b0, kLuma))));
+    return float4(mix(c, mix(a0, b0, u.t), hold), 1);
 }

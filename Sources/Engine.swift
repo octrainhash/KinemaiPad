@@ -14,6 +14,7 @@ struct Torrent: Codable, Hashable, Identifiable {
     var poster: String?
     var hash: String?
     var stat_string: String?
+    var data: String?
     var torrent_size: Int64?
     var download_speed: Double?
     var active_peers: Int?
@@ -30,43 +31,55 @@ struct EngineError: LocalizedError {
     var errorDescription: String? { text }
 }
 
-/// TorrServer, running inside the app or on a computer of yours.
+/// TorrServer: on the PC when an address is set, otherwise inside this app.
 @MainActor final class Engine: ObservableObject {
     enum Status: Equatable { case starting, ready, failed(String) }
     @Published var status: Status = .starting
     @Published var torrents: [Torrent] = []
+    /// Set for this launch when the PC can't be reached and the person chooses the iPad instead.
+    @Published var ignorePC = false
     static let port = 8090
+    static let local = URL(string: "http://127.0.0.1:\(port)")!
     private var busy = false
+    private static let folder = support.appendingPathComponent("TorrServer", isDirectory: true)
 
-    var useRemote: Bool { UserDefaults.standard.bool(forKey: "useRemote") }
-
-    var base: URL {
-        if useRemote {
-            var s = (UserDefaults.standard.string(forKey: "remoteAddress") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !s.contains("://") { s = "http://" + s }
-            if var c = URLComponents(string: s), c.host?.isEmpty == false {
-                if c.port == nil && c.scheme == "http" { c.port = 8090 }
-                c.path = ""
-                if let u = c.url { return u }
-            }
-        }
-        return URL(string: "http://127.0.0.1:\(Self.port)")!
+    static func parse(_ text: String) -> URL? {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return nil }
+        if !s.contains("://") { s = (s.lowercased().contains(".ts.net") ? "https://" : "http://") + s }
+        guard var c = URLComponents(string: s), let h = c.host, !h.isEmpty, c.scheme == "http" || c.scheme == "https" else { return nil }
+        if c.port == nil && c.scheme == "http" { c.port = 8090 }
+        while c.path.hasSuffix("/") { c.path.removeLast() }
+        c.query = nil; c.fragment = nil
+        return c.url
     }
+    var pc: URL? { Self.parse(UserDefaults.standard.string(forKey: "pcAddress") ?? "") }
+    var onPC: Bool { pc != nil && !ignorePC }
+    var base: URL { onPC ? pc! : Self.local }
 
-    private func alive() async -> Bool {
-        var r = URLRequest(url: base.appendingPathComponent("echo"))
-        r.timeoutInterval = 3
-        guard let (_, resp) = try? await URLSession.shared.data(for: r) else { return false }
-        return (resp as? HTTPURLResponse)?.statusCode == 200
+    private func alive(_ b: URL) async -> Bool {
+        var r = URLRequest(url: b.appendingPathComponent("echo"))
+        r.timeoutInterval = b == Self.local ? 2 : 10   // Tailscale can need a moment to connect
+        guard let (d, resp) = try? await URLSession.shared.data(for: r) else { return false }
+        return (resp as? HTTPURLResponse)?.statusCode == 200 && d.count < 100
     }
 
     func ensureRunning() async {
         if busy { return }
         busy = true; defer { busy = false }
-        if await alive() { status = .ready; await refresh(); return }
-        status = .starting
-        if useRemote { status = .failed("Can't reach TorrServer at \(base.absoluteString)"); return }
-        var dir = support.appendingPathComponent("TorrServer", isDirectory: true)
+        let b = base
+        if await alive(b) { status = .ready; await refresh(); return }
+        status = .starting; torrents = []
+        if onPC {
+            status = .failed("Can't reach your PC at \(b.absoluteString). Check that the PC is on, Kinema PC Server is running and Tailscale is connected on both devices.")
+            return
+        }
+        let message = await startLocal()
+        if message.isEmpty { status = .ready; await refresh() } else { status = .failed(message) }
+    }
+
+    private func startLocal() async -> String {
+        var dir = Self.folder
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var v = URLResourceValues(); v.isExcludedFromBackup = true
         try? dir.setResourceValues(v)
@@ -75,17 +88,18 @@ struct EngineError: LocalizedError {
             if TorrserverkitIsRunning() { _ = TorrserverkitStopServer() }
             return TorrserverkitStartServer(port, path)
         }.value
-        for _ in 0..<20 where message.isEmpty {
-            if await alive() { status = .ready; await refresh(); return }
+        if !message.isEmpty { return message }
+        for _ in 0..<40 {
+            if await alive(Self.local) { return "" }
             try? await Task.sleep(for: .milliseconds(250))
         }
-        status = .failed(message.isEmpty ? "TorrServer didn't answer." : message)
+        return "The torrent engine didn't answer."
     }
 
-    private func post(_ body: [String: Any]) async throws -> Data {
-        var r = URLRequest(url: base.appendingPathComponent("torrents"))
+    private func post(_ body: [String: Any], to b: URL? = nil) async throws -> Data {
+        var r = URLRequest(url: (b ?? base).appendingPathComponent("torrents"))
         r.httpMethod = "POST"
-        r.timeoutInterval = 30
+        r.timeoutInterval = 45
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try JSONSerialization.data(withJSONObject: body)
         return try await send(r)
@@ -105,8 +119,11 @@ struct EngineError: LocalizedError {
         if let d = try? await post(["action": "list"]), let t = try? JSONDecoder().decode([Torrent].self, from: d) { torrents = t }
     }
 
-    func add(link: String) async throws {
-        _ = try await post(["action": "add", "link": link, "save_to_db": true])
+    func add(link: String, title: String? = nil, poster: String? = nil) async throws {
+        var b: [String: Any] = ["action": "add", "link": link, "save_to_db": true]
+        if let title { b["title"] = title }
+        if let poster { b["poster"] = poster }
+        _ = try await post(b)
         await refresh()
     }
 
@@ -137,16 +154,37 @@ struct EngineError: LocalizedError {
         try JSONDecoder().decode(Torrent.self, from: try await post(["action": "get", "hash": hash]))
     }
 
-    /// The address VLC should open for an item.
+    /// Removes every torrent and its data from the PC server and from this device.
+    /// Returns what couldn't be cleared, or nil when everything went.
+    func wipe() async -> String? {
+        var problem: String?
+        if let pc {
+            do {
+                _ = try await post(["action": "wipe"], to: pc)
+                let left = try JSONDecoder().decode([Torrent].self, from: try await post(["action": "list"], to: pc))
+                if !left.isEmpty { problem = "\(left.count) torrents are still on your PC. Try again in a moment." }
+            } catch { problem = "Your PC couldn't be reached, so its torrents are still there. This device was cleared." }
+        }
+        while busy { try? await Task.sleep(for: .milliseconds(100)) }
+        busy = true
+        _ = await Task.detached { TorrserverkitIsRunning() ? TorrserverkitStopServer() : "" }.value
+        try? FileManager.default.removeItem(at: Self.folder)
+        busy = false
+        torrents = []
+        await ensureRunning()
+        return problem
+    }
+
+    /// The address the player should open for an item.
     func playURL(_ s: Source) -> URL? {
         switch s {
         case .file(let n): return documents.appendingPathComponent(n)
         case .url(let u): return URL(string: u) ?? u.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap { URL(string: $0) }
+        case .jellyfin(let id): return Jellyfin.streamURL(id)
         case .torrent(let hash, let index, let name):
-            let file = (name as NSString).lastPathComponent
-            var c = URLComponents(url: base.appendingPathComponent("stream").appendingPathComponent(file), resolvingAgainstBaseURL: false)
-            c?.queryItems = [.init(name: "link", value: hash), .init(name: "index", value: String(index)), .init(name: "play", value: nil)]
-            return c?.url
+            // "?" and "#" in file names must not end the address early.
+            let file = (name as NSString).lastPathComponent.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? "video.mkv"
+            return URL(string: "\(base.absoluteString)/stream/\(file)?link=\(hash)&index=\(index)&play")
         }
     }
 }

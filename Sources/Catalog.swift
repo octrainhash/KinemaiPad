@@ -5,6 +5,8 @@ struct Title: Codable, Identifiable, Hashable {
     var id: Int
     var title: String?
     var name: String?
+    var original_title: String?
+    var original_name: String?
     var overview: String?
     var poster_path: String?
     var backdrop_path: String?
@@ -69,6 +71,8 @@ enum TMDB {
 struct CatalogView: View {
     @AppStorage("tmdbKey") private var key = ""
     @EnvironmentObject var router: Router
+    @EnvironmentObject var index: SourceIndex
+    @State private var mine: [Title] = []
     @State private var rows: [(String, [Title])] = []
     @State private var found: [Title] = []
     @State private var search = ""
@@ -91,7 +95,7 @@ struct CatalogView: View {
                 } else {
                     if let error { Text(error).padding() }
                     LazyVStack(alignment: .leading, spacing: 28) {
-                        ForEach(rows, id: \.0) { row in
+                        ForEach((mine.isEmpty ? [] : [("In your sources", mine)]) + rows, id: \.0) { row in
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(row.0).font(.title2.bold()).padding(.horizontal)
                                 ScrollView(.horizontal, showsIndicators: false) {
@@ -113,6 +117,7 @@ struct CatalogView: View {
                 if let r = try? await TMDB.list("search/multi", ["query": q]) { found = r }
             }
             .task(id: key) { await load() }
+            .task(id: "\(key.isEmpty)\(index.entries.count)") { await loadMine() }
             .refreshable { await load() }
         }
     }
@@ -127,13 +132,33 @@ struct CatalogView: View {
         }
     }
 
+    /// Looks up posters and ratings for what the person already has.
+    private func loadMine() async {
+        guard !key.isEmpty else { return }
+        var out: [Title] = [], seen = Set<Int>()
+        for n in index.titles.prefix(60) {
+            if Task.isCancelled { return }
+            var q = ["query": n.title]
+            if let y = n.year { q[n.season == nil ? "year" : "first_air_date_year"] = String(y) }
+            guard let r = try? await TMDB.list(n.season == nil ? "search/movie" : "search/tv", q),
+                  var t = r.first(where: { [$0.title, $0.name, $0.original_title, $0.original_name].compactMap { $0 }.contains { normalized($0) == n.key } }) else { continue }
+            t.media_type = n.season == nil ? "movie" : "tv"
+            if seen.insert(t.id).inserted { out.append(t); if out.count % 6 == 0 { mine = out } }
+        }
+        mine = out
+    }
+
     private func card(_ t: Title) -> some View {
         NavigationLink(value: t) {
             VStack(alignment: .leading, spacing: 6) {
                 AsyncImage(url: TMDB.image(t.poster_path, "w342")) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.08) }
                     .frame(width: 130, height: 195).clipShape(RoundedRectangle(cornerRadius: 10))
                 Text(t.display).font(.subheadline).lineLimit(2, reservesSpace: true)
-                Text(t.year).font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text(t.year)
+                    if let v = t.vote_average, v > 0 { Text("★ " + String(format: "%.1f", v)) }
+                    if !index.matches(t).isEmpty { Image(systemName: "play.circle.fill").foregroundStyle(.tint).accessibilityLabel("In your sources") }
+                }.font(.caption).foregroundStyle(.secondary)
             }.frame(width: 130, alignment: .leading)
         }.buttonStyle(.plain)
     }
@@ -142,6 +167,12 @@ struct CatalogView: View {
 struct TitleView: View {
     let title: Title
     @State private var info: TitleDetails?
+    @State private var season = 1
+    @EnvironmentObject var index: SourceIndex
+    @EnvironmentObject var router: Router
+    @EnvironmentObject var engine: Engine
+    @EnvironmentObject var downloads: Downloads
+    @EnvironmentObject var library: Library
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -157,6 +188,7 @@ struct TitleView: View {
                        let u = URL(string: "https://www.youtube.com/watch?v=" + v.key) {
                         Button("Watch trailer", systemImage: "play.fill") { openURL(u) }.buttonStyle(.borderedProminent)
                     }
+                    mySources
                     if let o = title.overview, !o.isEmpty { Text(o) }
                     if let c = info?.credits?.cast.prefix(8), !c.isEmpty {
                         Text("Cast").font(.headline)
@@ -174,6 +206,41 @@ struct TitleView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .task { info = try? await TMDB.details(title) }
+    }
+
+    /// Plays from whatever the person has added: playlists, media server, files, downloads or torrents.
+    @ViewBuilder private var mySources: some View {
+        let all = index.matches(title)
+        if !all.isEmpty {
+            let seasons = Array(Set(all.compactMap(\.name.season))).sorted()
+            let shown = title.isShow ? all.filter { $0.name.season == (seasons.contains(season) ? season : seasons.first) } : all
+            HStack {
+                Text("In your sources").font(.headline)
+                if seasons.count > 1 { Picker("Season", selection: $season) { ForEach(seasons, id: \.self) { Text("Season \($0)").tag($0) } } }
+            }
+            ForEach(shown.prefix(200)) { e in
+                HStack(spacing: 14) {
+                    Button { router.play(playable(e), queue: shown.map(playable)) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "play.fill")
+                            VStack(alignment: .leading) {
+                                Text(title.isShow ? "Episode \(e.name.episode ?? 0)" : e.item.title).lineLimit(1)
+                                Text(e.origin).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    SaveButton(item: playable(e))
+                }
+                .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+    }
+    private func playable(_ e: SourceEntry) -> PlayItem {
+        var i = e.item
+        if i.poster == nil { i.poster = TMDB.image(title.poster_path, "w342")?.absoluteString }
+        i.title = title.isShow ? "\(title.display) S\(e.name.season ?? 0)E\(e.name.episode ?? 0)" : title.display + (title.year.isEmpty ? "" : " (\(title.year))")
+        return i
     }
 
     private var facts: String {
