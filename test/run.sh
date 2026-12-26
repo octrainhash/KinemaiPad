@@ -5,8 +5,8 @@ OUT=$1; ROOT=$(cd "$(dirname "$0")/.." && pwd); W=$(mktemp -d)
 cd "$ROOT"
 bash scripts/build.sh iphonesimulator || exit 1
 APP="$ROOT/build/dd/Build/Products/Release-iphonesimulator/Kinema.app"
-brew install ffmpeg >/dev/null 2>&1
-python3 -m venv "$W/v" && "$W/v/bin/pip" install -q libtorrent
+brew install ffmpeg python@3.12 >/dev/null 2>&1
+python3.12 -m venv "$W/v" && "$W/v/bin/pip" install -q libtorrent
 curl -fsSL -o "$W/ts" https://github.com/YouROK/TorrServer/releases/download/MatriX.153/TorrServer-darwin-arm64
 echo "3ed6fa2e8044f136f1f65e86180ba0d8da7edeab3d4fcdff3b6509759f097d27  $W/ts" | shasum -a 256 -c - || exit 1
 chmod +x "$W/ts"; cd "$W"
@@ -29,14 +29,18 @@ xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b >/dev/null
 xcrun simctl install "$ID" "$APP" || exit 1
 DATA=$(xcrun simctl get_app_container "$ID" com.kinema.ipad data)/Documents; mkdir -p "$DATA"
 cp Sample.2008.mkv HDR.mkv test.torrent "$DATA/"
-SIMCTL_CHILD_KINEMA_TEST=1 xcrun simctl launch --stdout="$OUT/app.log" --stderr="$OUT/app-err.log" "$ID" com.kinema.ipad
-N=0; for i in $(seq 1 900); do
-  [ -f "$DATA/report.txt" ] && { C=$(grep -c '^SHOT' "$DATA/report.txt"); if [ "$C" -gt "$N" ]; then N=$((N+1)); L=$(grep '^SHOT' "$DATA/report.txt" | sed -n "${N}p" | tr ' /' '__'); sleep 1; xcrun simctl io "$ID" screenshot --type=jpeg "$OUT/$(printf %02d $N)_$L.jpg" >/dev/null 2>&1; fi
-  grep -q '^DONE' "$DATA/report.txt" && break; }
-  xcrun simctl spawn "$ID" launchctl list 2>/dev/null | grep -q com.kinema.ipad || { echo "App stopped running"; sleep 3; break; }
-  sleep 0.7
+PID=$(SIMCTL_CHILD_KINEMA_TEST=1 xcrun simctl launch --stdout="$OUT/app.log" --stderr="$OUT/app-err.log" "$ID" com.kinema.ipad | awk '{print $2}'); echo "pid $PID"
+N=0; for i in $(seq 1 3000); do
+  if [ -f "$DATA/report.txt" ]; then
+    C=$(grep -c '^SHOT' "$DATA/report.txt")
+    if [ "$C" -gt "$N" ]; then N=$((N+1)); L=$(grep '^SHOT' "$DATA/report.txt" | sed -n "${N}p" | cut -c6- | tr ' /' '__')
+      xcrun simctl io "$ID" screenshot --type=png "$W/s.png" >/dev/null 2>&1; sips -Z 1300 -s format jpeg "$W/s.png" --out "$OUT/$(printf %02d $N)_$L.jpg" >/dev/null; touch "$DATA/shot$N"; fi
+    grep -q '^DONE' "$DATA/report.txt" && break
+  fi
+  kill -0 "$PID" 2>/dev/null || { echo "App stopped running"; sleep 15; break; }
+  sleep 0.3
 done
 echo ---- REPORT; cat "$DATA/report.txt" | tee "$OUT/report.txt"
 cp "$ROOT"/build/log.txt /dev/null; tail -30 ts.log > "$OUT/pc-server.log"
 for c in ~/Library/Logs/DiagnosticReports/Kinema*; do [ -f "$c" ] && head -c 60000 "$c" > "$OUT/crash.ips"; done
-tail -c 4000 "$OUT/app-err.log"
+tail -c 9000 "$OUT/app-err.log"

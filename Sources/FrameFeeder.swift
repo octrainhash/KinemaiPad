@@ -16,13 +16,18 @@ final class FrameFeeder {
     private var size = (w: 0, h: 0)
     private var paused = false
     private(set) var usesGPU = false
+    private var copies = false             // draw on the GPU, then copy, when surfaces can't be shared
+    private(set) var note = ""
+    private var bad = 0, good = 0
+    var onFailure: (() -> Void)?           // GPU drawing doesn't work here
+    var mode: String { usesGPU ? (copies ? "GPU, copied" : "GPU") : "software" }
 
     init(_ r: SmoothRenderer) { renderer = r }
 
     /// Connects to mpv. Must happen before a file is loaded.
-    func attach(_ mpv: OpaquePointer) -> Bool {
+    func attach(_ mpv: OpaquePointer, software: Bool = false) -> Bool {
         work.sync {
-            if makeGL(mpv) { usesGPU = true } else if !makeSoftware(mpv) { return false }
+            if !software && makeGL(mpv) { usesGPU = true } else if !makeSoftware(mpv) { return false }
             mpv_render_context_set_update_callback(ctx, { p in
                 guard let p else { return }
                 let me = Unmanaged<FrameFeeder>.fromOpaque(p).takeUnretainedValue()
@@ -33,14 +38,14 @@ final class FrameFeeder {
     }
 
     private func makeGL(_ mpv: OpaquePointer) -> Bool {
-        guard let c = EAGLContext(api: .openGLES3), EAGLContext.setCurrent(c) else { return false }
+        guard let c = EAGLContext(api: .openGLES3), EAGLContext.setCurrent(c) else { note = "no GL context"; return false }
         var cache: CVOpenGLESTextureCache?
-        guard CVOpenGLESTextureCacheCreate(nil, nil, c, nil, &cache) == kCVReturnSuccess, let cache else { return false }
+        let made = CVOpenGLESTextureCacheCreate(nil, nil, c, nil, &cache)
         // Check that shared surfaces work here before relying on them.
         var pb: CVPixelBuffer?
         CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA,
                             [kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any](), kCVPixelBufferOpenGLESCompatibilityKey: true] as CFDictionary, &pb)
-        guard let pb, wrap(pb, 64, 64, cache) != nil else { return false }
+        if made == kCVReturnSuccess, let cache, let pb, wrap(pb, 64, 64, cache) != nil { copies = false } else { copies = true; note = "surfaces not shared (\(made))" }
         var gi = mpv_opengl_init_params(get_proc_address: { _, name in
             guard let name, let b = CFBundleGetBundleWithIdentifier("com.apple.opengles" as CFString) else { return nil }
             return CFBundleGetFunctionPointerForName(b, String(cString: name) as CFString)
@@ -52,7 +57,7 @@ final class FrameFeeder {
                                                          mpv_render_param(type: MPV_RENDER_PARAM_ADVANCED_CONTROL, data: adv)])
             }
         }
-        if ok { gl = c; glCache = cache }
+        if ok { gl = c; glCache = cache } else { note += " renderer refused" }
         return ok
     }
 
@@ -82,6 +87,20 @@ final class FrameFeeder {
         return (tex, fbo)
     }
 
+    private var plain: GLuint = 0
+    private func makePlain(_ w: Int, _ h: Int) -> GLuint? {
+        if plain != 0 { glDeleteTextures(1, &plain); plain = 0 }
+        var fbo: GLuint = 0
+        glGenTextures(1, &plain); glBindTexture(GLenum(GL_TEXTURE_2D), plain)
+        glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA8, GLsizei(w), GLsizei(h), 0, GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), nil)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_LINEAR)
+        glGenFramebuffers(1, &fbo); glBindFramebuffer(GLenum(GL_FRAMEBUFFER), fbo)
+        glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), plain, 0)
+        let ok = glCheckFramebufferStatus(GLenum(GL_FRAMEBUFFER)) == GLenum(GL_FRAMEBUFFER_COMPLETE)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+        return ok ? fbo : nil
+    }
+
     func resize(_ w: Int, _ h: Int) {
         work.async { [self] in
             guard ctx != nil, w > 1, h > 1, w != size.w || h != size.h else { return }
@@ -91,16 +110,20 @@ final class FrameFeeder {
             if !fbos.isEmpty { glDeleteFramebuffers(GLsizei(fbos.count), &fbos) }
             fbos = []; glTextures = []
             targets = renderer.resize(w, h)
-            if usesGPU, let glCache {
+            if usesGPU, copies {
+                if let f = makePlain(w, h) { fbos = [f] } else { targets = []; fail() }
+            } else if usesGPU, let glCache {
                 CVOpenGLESTextureCacheFlush(glCache, 0)
                 for t in targets {
-                    guard let (tex, fbo) = wrap(t.buffer, w, h, glCache) else { targets = []; break }
+                    guard let (tex, fbo) = wrap(t.buffer, w, h, glCache) else { targets = []; fail(); break }
                     glTextures.append(tex); fbos.append(fbo)
                 }
             }
             draw(redraw: true)
         }
     }
+
+    private func fail() { let f = onFailure; onFailure = nil; DispatchQueue.main.async { f?() } }
 
     private func update() {
         guard let ctx else { return }
@@ -126,13 +149,29 @@ final class FrameFeeder {
         }
         if usesGPU, let gl {
             EAGLContext.setCurrent(gl)
-            var fbo = mpv_opengl_fbo(fbo: Int32(fbos[i]), w: Int32(size.w), h: Int32(size.h), internal_format: GL_RGBA8)
+            while glGetError() != GLenum(GL_NO_ERROR) {}
+            var result: CInt = 0
+            let target = fbos[copies ? 0 : i]
+            var fbo = mpv_opengl_fbo(fbo: Int32(target), w: Int32(size.w), h: Int32(size.h), internal_format: GL_RGBA8)
             withUnsafeMutablePointer(to: &fbo) { f in withUnsafeMutablePointer(to: &zero) { flip in
                 var p = [mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_FBO, data: f),
                          mpv_render_param(type: MPV_RENDER_PARAM_FLIP_Y, data: flip), mpv_render_param()]
-                mpv_render_context_render(ctx, &p)
+                result = mpv_render_context_render(ctx, &p)
             } }
-            glFinish()   // Metal reads this surface next
+            if copies {
+                let pb = targets[i].buffer
+                CVPixelBufferLockBaseAddress(pb, [])
+                glBindFramebuffer(GLenum(GL_FRAMEBUFFER), target)
+                glPixelStorei(GLenum(GL_PACK_ROW_LENGTH), GLint(CVPixelBufferGetBytesPerRow(pb) / 4))
+                glReadPixels(0, 0, GLsizei(size.w), GLsizei(size.h), GLenum(GL_BGRA_EXT), GLenum(GL_UNSIGNED_BYTE), CVPixelBufferGetBaseAddress(pb))
+                glPixelStorei(GLenum(GL_PACK_ROW_LENGTH), 0)
+                glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+                CVPixelBufferUnlockBaseAddress(pb, [])
+            } else { glFinish() }   // Metal reads this surface next
+            if good < 30 {
+                let e = glGetError()
+                if result < 0 || e != GLenum(GL_NO_ERROR) { bad += 1; note = "GL error \(e), result \(result)"; if bad == 5 { fail() } } else { good += 1 }
+            }
         } else {
             let pb = targets[i].buffer
             CVPixelBufferLockBaseAddress(pb, [])

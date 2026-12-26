@@ -154,6 +154,11 @@ struct EngineError: LocalizedError {
         try JSONDecoder().decode(Torrent.self, from: try await post(["action": "get", "hash": hash]))
     }
 
+    #if targetEnvironment(simulator)
+    /// What iOS effectively does to the engine when the app sleeps.
+    func simulateSleep() async { _ = await Task.detached { TorrserverkitStopServer() }.value }
+    #endif
+
     /// Removes every torrent and its data from the PC server and from this device.
     /// Returns what couldn't be cleared, or nil when everything went.
     func wipe() async -> String? {
@@ -167,8 +172,12 @@ struct EngineError: LocalizedError {
         }
         while busy { try? await Task.sleep(for: .milliseconds(100)) }
         busy = true
-        _ = await Task.detached { TorrserverkitIsRunning() ? TorrserverkitStopServer() : "" }.value
-        try? FileManager.default.removeItem(at: Self.folder)
+        // The engine on this device only needs waking if it ever held anything.
+        if FileManager.default.fileExists(atPath: Self.folder.path) {
+            var up = await alive(Self.local)
+            if !up { up = await startLocal().isEmpty }
+            if up, (try? await post(["action": "wipe"], to: Self.local)) != nil {} else { problem = (problem ?? "") + " Torrents on this device couldn't be cleared. Restart Kinema and try again." }
+        }
         busy = false
         torrents = []
         await ensureRunning()

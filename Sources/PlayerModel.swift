@@ -106,7 +106,7 @@ final class DirectView: UIView {
         #endif
 
         var o: [String: String] = [
-            "config": "no", "osc": "no", "terminal": "no", "input-default-bindings": "no", "input-vo-keyboard": "no",
+            "config": "no", "terminal": "no", "input-default-bindings": "no", "input-vo-keyboard": "no",
             "idle": "yes", "keep-open": "yes", "osd-level": "0", "hwdec": decoder,
             // Rolling buffer. After a stall mpv pauses sound and picture together and resumes
             // them together; nothing is sped up to catch up.
@@ -132,7 +132,10 @@ final class DirectView: UIView {
             o["vo"] = "libmpv"
             o["audio-delay"] = "\(audioDelay / 1000 + SmoothRenderer.latency)"
             if let c = MPVCore(options: o) {
-                if feed.attach(c.handle) {
+                let software = d.bool(forKey: "softwareVideo")
+                if feed.attach(c.handle, software: software) {
+                    // If this device can't draw the fast way, remember that and carry on the slow way.
+                    if !software { feed.onFailure = { [weak self] in MainActor.assumeIsolated { UserDefaults.standard.set(true, forKey: "softwareVideo"); self?.restart() } } }
                     let drv = SmoothViewDriver(r)
                     drv.onResize = { [weak feed] w, h in feed?.resize(w, h) }
                     view.delegate = drv
@@ -215,12 +218,15 @@ final class DirectView: UIView {
                 self.playing = !s.paused && !s.ended
                 self.ended = s.ended
                 self.buffering = self.failure == nil && !s.ended && !s.paused && (s.waiting || s.seeking || s.idle)
+                if full, self.feeder?.usesGPU == true, core.log.contains(where: { $0.contains("compile log (status=0)") || $0.contains("link log (status=0)") }), let f = self.feeder?.onFailure {
+                    self.feeder?.onFailure = nil; f(); return
+                }
                 if full {
                     self.audioTrack = s.aid; self.subtitleTrack = s.sid
                     if self.tracks != s.tracks { self.tracks = s.tracks }
                     if self.chapters != s.chapters { self.chapters = s.chapters }
                     var line = s.stats
-                    if let c = self.renderer?.counts { line += "\nSmooth motion: \(c.0) real frames, \(c.2) created" + (self.feeder?.usesGPU == true ? "" : " (software)") }
+                    if let c = self.renderer?.counts { line += "\nSmooth motion: \(c.0) real frames, \(c.2) created" + "  (\(self.feeder?.mode ?? "")\(self.feeder.map { $0.note.isEmpty ? "" : ", " + $0.note } ?? ""))" }
                     self.stats = line
                     self.updateNowPlaying()
                 }
