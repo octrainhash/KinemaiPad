@@ -29,6 +29,9 @@ jobs:
           path: Frameworks/TorrServerKit.xcframework
           key: kit-${{ hashFiles('scripts/kit.sh', 'scripts/torrserver-restart.patch') }}
       - if: steps.kit.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - if: steps.kit.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/out"; set -o pipefail
           bash scripts/kit.sh 2>&1 | tee "$RUNNER_TEMP/out/console.txt"
