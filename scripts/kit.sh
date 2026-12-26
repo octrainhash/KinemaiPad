@@ -12,6 +12,7 @@ go install "golang.org/x/mobile/cmd/gomobile@$MOBILE"; go install "golang.org/x/
 gomobile init
 cd "$W/ts/server/mobile/torrserverkit"
 mkdir -p "$ROOT/Frameworks"; rm -rf "$ROOT/Frameworks/TorrServerKit.xcframework"
+go mod tidy
 gomobile bind -target=ios,iossimulator -iosversion=18.0 -tags=nosqlite \
   -ldflags="-s -w -checklinkname=0 -X server/version.Version=$TAG" -trimpath -o "$ROOT/Frameworks/TorrServerKit.xcframework" .
 ls "$ROOT/Frameworks/TorrServerKit.xcframework"
