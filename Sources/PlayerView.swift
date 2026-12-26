@@ -143,7 +143,7 @@ struct PlayerView: View {
                     let dx = v.translation.width, dy = v.translation.height
                     if dragStart == nil {
                         if abs(dx) > abs(dy) { dragStart = (0, model.time) }
-                        else if v.startLocation.x < size.width / 2 { dragStart = (1, UIScreen.main.brightness); if brightness == nil { brightness = UIScreen.main.brightness } }
+                        else if v.startLocation.x < size.width / 2 { dragStart = (1, Double(UIScreen.main.brightness)); if brightness == nil { brightness = UIScreen.main.brightness } }
                         else { dragStart = (2, model.volume) }
                     }
                     guard let s = dragStart else { return }
@@ -152,7 +152,7 @@ struct PlayerView: View {
                         guard model.duration > 0 else { return }
                         let t = min(max(s.value + dx / size.width * 180, 0), model.duration)
                         scrub = t; say("\(clock(t))  (\(dx < 0 ? "−" : "+")\(clock(abs(t - s.value))))")
-                    case 1: UIScreen.main.brightness = min(max(s.value - dy / size.height, 0), 1); say("Brightness \(Int(UIScreen.main.brightness * 100))%")
+                    case 1: UIScreen.main.brightness = CGFloat(min(max(s.value - Double(dy / size.height), 0), 1)); say("Brightness \(Int(UIScreen.main.brightness * 100))%")
                     default: model.setVolume(s.value - dy / size.height * 150); say("Volume \(Int(model.volume))%")
                     }
                 }
