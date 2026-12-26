@@ -1,0 +1,7 @@
+Frameworks/
+Pods/
+build/
+*.xcodeproj
+*.xcworkspace
+*.ipa
+Info.plist

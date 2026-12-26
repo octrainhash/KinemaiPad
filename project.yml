@@ -1,0 +1,49 @@
+name: Kinema
+options:
+  bundleIdPrefix: com.kinema
+  deploymentTarget: { iOS: "18.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Kinema:
+    type: application
+    platform: iOS
+    sources: [Sources, Resources]
+    dependencies:
+      - framework: Frameworks/TorrServerKit.xcframework
+        embed: false
+      - sdk: libresolv.tbd
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kinema.ipad
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridging.h
+        ENABLE_BITCODE: "NO"
+        STRIP_INSTALLED_PRODUCT: "NO"
+        DEAD_CODE_STRIPPING: "NO"
+        OTHER_LDFLAGS: ["$(inherited)", "-ObjC"]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Kinema
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CADisableMinimumFrameDurationOnPhone: true
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+        NSLocalNetworkUsageDescription: Kinema streams video through TorrServer on this device or on your own network.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        CFBundleURLTypes:
+          - CFBundleURLName: magnet
+            CFBundleURLSchemes: [magnet, kinema]
