@@ -10,6 +10,11 @@ struct KinemaApp: App {
     @StateObject private var index = SourceIndex()
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        // Writing to a connection that has just closed must be an ordinary error, not the end of the app.
+        signal(SIGPIPE, SIG_IGN)
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

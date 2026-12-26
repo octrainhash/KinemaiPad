@@ -18,7 +18,7 @@ import SwiftUI
     private func shot(_ n: String) async {
         say("SHOT \(n)")
         let count = ((try? String(contentsOf: documents.appendingPathComponent("report.txt"), encoding: .utf8)) ?? "").components(separatedBy: "SHOT ").count - 1
-        _ = await until(20) { FileManager.default.fileExists(atPath: documents.appendingPathComponent("shot\(count)").path) }
+        _ = await until(40) { FileManager.default.fileExists(atPath: documents.appendingPathComponent("shot\(count)").path) }
     }
     private func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
     private func until(_ s: Double, _ f: () -> Bool) async -> Bool {
@@ -58,14 +58,17 @@ import SwiftUI
 
         // Local files
         library.refreshFiles()
-        d.removeObject(forKey: "softwareVideo")
+        d.set(true, forKey: "softwareVideo")   // the simulator has no real GPU for video
         for f in ["Sample.2008.mkv", "HDR.mkv"] { await watch(f, PlayItem(id: "file:" + f, title: f, source: .file(f))); 
             if f.hasPrefix("Sample"), let p = Self.player {
                 let c = p.renderer?.counts ?? (0, 0, 0)
                 check("smooth motion makes frames", p.smoothActive && c.2 > 40, "\(c)")
                 p.seek(to: 40); let ok = await until(15) { p.time > 41 && p.time < 50 }
                 check("seek", ok, "t=\(p.time)")
-                p.choose(subtitle: "1"); await wait(1.5); await shot("subtitles")
+                p.choose(subtitle: "1"); await wait(2)
+                say("subtitle: sid=\(p.core?.string("sid") ?? "?") text=\(p.core?.string("sub-text") ?? "none") visible=\(p.core?.string("sub-visibility") ?? "?")")
+                check("subtitle has text", p.core?.string("sub-text")?.contains("sharp") == true)
+                await shot("subtitles")
                 p.toggle(); await wait(1); let a = p.time; await wait(1.5); check("pause", abs(p.time - a) < 0.1)
                 p.toggle(); await wait(1.5); check("resume", p.time > a + 0.5)
                 d.set(false, forKey: "smooth"); p.restart()
@@ -75,6 +78,10 @@ import SwiftUI
                 d.set(true, forKey: "smooth")
             }
             await stop() }
+
+        d.removeObject(forKey: "softwareVideo")
+        await watch("GPU drawing", PlayItem(id: "file:Sample.2008.mkv", title: "Sample", source: .file("Sample.2008.mkv")), seconds: 2); await stop()
+        d.set(true, forKey: "softwareVideo")
 
         // Torrent on this device, then on the "PC"
         for pc in [false, true] {
@@ -116,7 +123,7 @@ import SwiftUI
         check("no download files left", left == 0, "\(left)")
         d.removeObject(forKey: "pcAddress"); await engine.ensureRunning()
         check("iPad torrents gone too", engine.status == .ready && engine.torrents.isEmpty)
-        for i in 1...3 { await engine.simulateSleep(); await engine.ensureRunning(); check("engine restarts after sleep \(i)", engine.status == .ready, "\(engine.status)") }
+        for i in 1...3 { say("sleep \(i)"); await engine.simulateSleep(); say("stopped \(i)"); await engine.ensureRunning(); check("engine restarts after sleep \(i)", engine.status == .ready, "\(engine.status)") }
         d.set("http://127.0.0.1:9", forKey: "pcAddress"); await engine.ensureRunning()
         if case .failed = engine.status { check("PC off gives a message", true) } else { check("PC off gives a message", false) }
         d.removeObject(forKey: "pcAddress")
